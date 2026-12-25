@@ -1,10 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
-import { RoomEnvironment } from './vendor/RoomEnvironment.js';
-import { EffectComposer } from './vendor/EffectComposer.js';
-import { RenderPass } from './vendor/RenderPass.js';
-import { UnrealBloomPass } from './vendor/UnrealBloomPass.js';
-import { OutputPass } from './vendor/OutputPass.js';
 
 /**
  * ChristmasScene3D — High-Craft Warm-Amber 3D Christmas Spaceship Living Cabin
@@ -140,7 +135,7 @@ export class ChristmasScene3D {
 
   _initRendererAndBloom() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#020510');
+    this.scene.background = new THREE.Color('#02040c');
 
     this.camera = new THREE.PerspectiveCamera(
       62,
@@ -160,27 +155,33 @@ export class ChristmasScene3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.86;
+    this.renderer.toneMappingExposure = 1.05;
 
-    // Subtle Studio Reflections (low intensity so no white glare!)
+    // Custom Warm-Amber Dark PMREM Reflection Environment (warm golden metallic sheen, ZERO white studio glare!)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environmentIntensity = 0.16;
-    roomEnv.dispose();
-    pmrem.dispose();
-
-    // Gentle Candlelit Bloom (high threshold so walls, rug & gifts NEVER glare white!)
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.22, // gentle warm bloom strength
-      0.52, // soft radius
-      0.92  // high threshold — only delicate candle/lamp highlights softly glow
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color('#140d09');
+    const warmPanel1 = new THREE.Mesh(
+      new THREE.PlaneGeometry(8, 3),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9d42').multiplyScalar(1.8), side: THREE.DoubleSide })
     );
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    warmPanel1.position.set(0, 5, 0);
+    warmPanel1.rotation.x = Math.PI / 2;
+    const warmPanel2 = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7b3b').multiplyScalar(1.2), side: THREE.DoubleSide })
+    );
+    warmPanel2.position.set(-6, 2, -2);
+    warmPanel2.rotation.y = Math.PI / 2;
+    const coolPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(5, 3),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color('#4aa8ff').multiplyScalar(0.75), side: THREE.DoubleSide })
+    );
+    coolPanel.position.set(0, 2, -7);
+    envScene.add(warmPanel1, warmPanel2, coolPanel);
+    this.scene.environment = pmrem.fromScene(envScene, 0.06).texture;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
   }
 
   _initTextures() {
@@ -230,23 +231,28 @@ export class ChristmasScene3D {
     this.slatTex.repeat.set(4, 1);
     this.slatTex.colorSpace = THREE.SRGBColorSpace;
 
-    // 3. Cozy Warm Oatmeal-Caramel Woven Rug (zero center white glare!)
+    // 3. Rich Cozy Cocoa-Camel & Burgundy Woven Rug (warm, tactile, ZERO white washout!)
     const rc = document.createElement('canvas');
     rc.width = 512; rc.height = 512;
     const rg = rc.getContext('2d');
-    rg.fillStyle = '#9e7a5a';
+    rg.fillStyle = '#5e4230';
     rg.fillRect(0, 0, 512, 512);
-    for (let r = 24; r < 252; r += 10) {
-      rg.strokeStyle = r % 20 === 0 ? 'rgba(115, 80, 52, 0.42)' : 'rgba(218, 184, 148, 0.28)';
+    for (let r = 20; r < 252; r += 12) {
+      rg.strokeStyle = r % 24 === 0 ? 'rgba(42, 26, 18, 0.45)' : 'rgba(150, 112, 78, 0.25)';
       rg.lineWidth = 4;
       rg.beginPath();
       rg.arc(256, 256, r, 0, Math.PI * 2);
       rg.stroke();
     }
-    rg.strokeStyle = '#9e3b38';
-    rg.lineWidth = 12;
+    rg.strokeStyle = '#852b2e';
+    rg.lineWidth = 14;
     rg.beginPath();
-    rg.arc(256, 256, 228, 0, Math.PI * 2);
+    rg.arc(256, 256, 226, 0, Math.PI * 2);
+    rg.stroke();
+    rg.strokeStyle = '#c49654';
+    rg.lineWidth = 4;
+    rg.beginPath();
+    rg.arc(256, 256, 210, 0, Math.PI * 2);
     rg.stroke();
     this.rugTex = new THREE.CanvasTexture(rc);
     this.rugTex.colorSpace = THREE.SRGBColorSpace;
@@ -365,17 +371,17 @@ export class ChristmasScene3D {
     const clc = document.createElement('canvas');
     clc.width = 1024; clc.height = 512;
     const clg = clc.getContext('2d');
-    for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 110; i++) {
       const cx = Math.random() * 1024;
-      const cy = 38 + Math.random() * 436;
-      const rx = 26 + Math.random() * 90;
-      const ry = 8 + Math.random() * 24;
-      const grad = clg.createRadialGradient(cx, cy, 2, cx, cy, rx);
-      grad.addColorStop(0, 'rgba(255,255,255,0.52)');
+      const cy = 48 + Math.random() * 416;
+      const rx = 14 + Math.random() * 42;
+      const ry = 4 + Math.random() * 11;
+      const grad = clg.createRadialGradient(cx, cy, 1, cx, cy, rx);
+      grad.addColorStop(0, 'rgba(255,255,255,0.28)');
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       clg.fillStyle = grad;
       clg.beginPath();
-      clg.ellipse(cx, cy, rx, ry, (Math.random() - 0.5) * 0.4, 0, Math.PI * 2);
+      clg.ellipse(cx, cy, rx, ry, (Math.random() - 0.5) * 0.5, 0, Math.PI * 2);
       clg.fill();
     }
     this.cloudTex = new THREE.CanvasTexture(clc);
@@ -400,34 +406,34 @@ export class ChristmasScene3D {
 
   _initLights() {
     const p = this.presets.amber;
-    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, 0.36);
+    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, 0.58);
     this.scene.add(this.hemiLight);
 
-    // Cozy Honey-Amber Overhead Key Light (warm & gentle on eyes)
-    this.cabinMainLight = new THREE.PointLight(0xff9a44, 1.85, 18, 1.5);
+    // Physical-decay warm honey-amber candlelit cabin rig (crisp shadows, zero white wash!)
+    this.cabinMainLight = new THREE.PointLight(0xffa04a, 8.2, 16, 2.0);
     this.cabinMainLight.position.set(0, 3.25, 0.35);
     this.cabinMainLight.castShadow = true;
     this.cabinMainLight.shadow.mapSize.set(2048, 2048);
     this.cabinMainLight.shadow.bias = -0.0005;
     this.scene.add(this.cabinMainLight);
 
-    // Tree Warm Candlelight Accent
-    this.treeLight = new THREE.PointLight(0xffae4a, 1.55, 10, 1.6);
-    this.treeLight.position.set(2.55, 2.0, -2.55);
+    // Tree Warm Golden Glow
+    this.treeLight = new THREE.PointLight(0xffb852, 4.2, 9, 2.0);
+    this.treeLight.position.set(2.5, 2.0, -2.55);
     this.scene.add(this.treeLight);
 
     // Bedside Warm Amber Lamp
-    this.bedLight = new THREE.PointLight(0xff8e3c, 1.45, 8.5, 1.6);
+    this.bedLight = new THREE.PointLight(0xff9240, 3.8, 8, 2.0);
     this.bedLight.position.set(-3.3, 1.85, -0.8);
     this.scene.add(this.bedLight);
 
     // Desk Pleated Lamp Warm Pool
-    this.deskLampLight = new THREE.PointLight(0xffa64d, 1.45, 7.5, 1.7);
+    this.deskLampLight = new THREE.PointLight(0xffa64d, 3.6, 7.5, 2.0);
     this.deskLampLight.position.set(3.85, 1.65, 2.42);
     this.scene.add(this.deskLampLight);
 
-    // Gentle Sunlight for Space (toned down so it never bleaches the cabin!)
-    this.sunLight = new THREE.DirectionalLight(0xffe6c4, 0.9);
+    // Gentle Directional Starlight (subtle so cabin stays rich warm amber)
+    this.sunLight = new THREE.DirectionalLight(0xffe8cc, 0.55);
     this.sunLight.position.set(45, 28, 30);
     this.scene.add(this.sunLight);
   }
@@ -460,14 +466,13 @@ export class ChristmasScene3D {
     );
     this.scene.add(this.starField);
 
-    // Soft Nebula Glow Clouds
+    // Subtle Soft Deep-Space Nebula Accents (kept off-center so Earth & Moon pop against crisp dark space!)
     [
-      { pos: [-45, 26, -98], col: 0x3b6eff, sc: 74 },
-      { pos: [48, -16, -92], col: 0xff5ea8, sc: 64 },
-      { pos: [4, 42, -112], col: 0x5ef2c0, sc: 66 }
+      { pos: [-58, 28, -108], col: 0x2c56cc, sc: 52 },
+      { pos: [56, -16, -102], col: 0xc84086, sc: 48 }
     ].forEach((n) => {
       const sp = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: this.glowTex, color: n.col, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.SpriteMaterial({ map: this.glowTex, color: n.col, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       sp.position.set(...n.pos);
       sp.scale.set(n.sc, n.sc, 1);
@@ -483,9 +488,9 @@ export class ChristmasScene3D {
         map: this.earthTex,
         emissiveMap: this.earthTex,
         emissive: 0xffffff,
-        emissiveIntensity: 0.24,
-        roughness: 0.55,
-        metalness: 0.08
+        emissiveIntensity: 0.55,
+        roughness: 0.58,
+        metalness: 0.06
       })
     );
     this.earthMesh.rotation.z = 0.26;
@@ -527,8 +532,8 @@ export class ChristmasScene3D {
       new THREE.MeshStandardMaterial({
         map: this.moonTex,
         emissiveMap: this.moonTex,
-        emissive: 0xffeacc,
-        emissiveIntensity: 0.22,
+        emissive: 0xf0e8dc,
+        emissiveIntensity: 0.42,
         roughness: 0.88
       })
     );
@@ -586,15 +591,31 @@ export class ChristmasScene3D {
     rug.receiveShadow = true;
     this.cabinGroup.add(rug);
 
-    // 2. Smooth Vaulted Curved Spaceship Shell (Inner Cream Ceiling Vault + Slatted Wood Lower Walls)
-    const innerVault = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.35, 5.35, 10.8, 44, 1, true, -Math.PI * 0.52, Math.PI * 1.04),
-      creamLiner
-    );
-    innerVault.rotation.x = Math.PI / 2;
-    innerVault.scale.set(1.0, 1.0, 0.82); // sleek wide elliptical cabin profile!
-    innerVault.position.set(0, 0.45, 0);
-    innerVault.material.side = THREE.BackSide;
+    // 2. Completely Sealed Vaulted Curved Spaceship Ceiling (NO corner gaps!)
+    // Build a true arched cross-section extruded along Z from -5.5 to +5.5
+    const vaultMat = new THREE.MeshStandardMaterial({ color: 0x3b2c23, roughness: 0.78, metalness: 0.08, side: THREE.DoubleSide });
+    const vaultPts = [];
+    const segs = 40;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI;
+      vaultPts.push(new THREE.Vector2(Math.cos(a) * 5.25, 0.15 + Math.sin(a) * 4.25));
+    }
+    const vaultGeo = new THREE.BufferGeometry();
+    const vVerts = [];
+    const vIndices = [];
+    const zFront = -5.55, zBack = 5.55;
+    for (let i = 0; i <= segs; i++) {
+      vVerts.push(vaultPts[i].x, vaultPts[i].y, zFront);
+      vVerts.push(vaultPts[i].x, vaultPts[i].y, zBack);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      vIndices.push(a, b, c, b, d, c);
+    }
+    vaultGeo.setAttribute('position', new THREE.Float32BufferAttribute(vVerts, 3));
+    vaultGeo.setIndex(vIndices);
+    vaultGeo.computeVertexNormals();
+    const innerVault = new THREE.Mesh(vaultGeo, vaultMat);
     innerVault.receiveShadow = true;
     this.cabinGroup.add(innerVault);
 
@@ -656,18 +677,25 @@ export class ChristmasScene3D {
     wBow.position.set(0, 1.68, 5.04);
     this.cabinGroup.add(backWall, hatchFrame, hatchDoor, hatchLight, wreath, wBow);
 
-    // 3. Sleek Rounded-Corner Panoramic Space Viewport (Extruded Beveled Frame!)
-    const outerFrame = this._roundedRectShape(11.0, 5.2, 1.4);
+    // 3. Sleek Rounded-Corner Panoramic Space Viewport Sealing Full Arch Bulkhead!
+    const outerFrame = new THREE.Shape();
+    outerFrame.moveTo(-5.45, -2.1);
+    outerFrame.lineTo(5.45, -2.1);
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI;
+      outerFrame.lineTo(Math.cos(a) * 5.45, -1.9 + Math.sin(a) * 4.45);
+    }
+    outerFrame.closePath();
     const windowHole = this._roundedRectShape(8.1, 3.05, 0.72);
     outerFrame.holes.push(windowHole);
     const vpGeo = new THREE.ExtrudeGeometry(outerFrame, {
       depth: 0.42,
       bevelEnabled: true,
-      bevelThickness: 0.09,
-      bevelSize: 0.08,
+      bevelThickness: 0.08,
+      bevelSize: 0.07,
       bevelSegments: 4
     });
-    vpGeo.center();
+    vpGeo.translate(0, 0, -0.21);
     const vpFrame = new THREE.Mesh(vpGeo, champagneMetal);
     vpFrame.position.set(0, 2.08, -5.42);
     this.cabinGroup.add(vpFrame);
@@ -685,11 +713,11 @@ export class ChristmasScene3D {
     brassRim.position.set(0, 2.08, -5.24);
     this.cabinGroup.add(brassRim);
 
-    // Subtle Energy-Field Membrane (Click or Walk straight through!)
+    // Crystal-Clear Invisible Energy-Field Membrane (Click or Walk straight through!)
     this.viewportMembrane = new THREE.Mesh(
       new THREE.PlaneGeometry(8.0, 2.98),
       new THREE.MeshBasicMaterial({
-        color: 0x7ae2ff, transparent: true, opacity: 0.04, side: THREE.DoubleSide, depthWrite: false
+        color: 0x7ae2ff, transparent: true, opacity: 0.012, side: THREE.DoubleSide, depthWrite: false
       })
     );
     this.viewportMembrane.position.set(0, 2.08, -5.4);
@@ -833,8 +861,13 @@ export class ChristmasScene3D {
       });
       const bulb = new THREE.Mesh(bulbGeo, mat);
       bulb.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.glowTex, color: hex, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      halo.scale.set(0.24, 0.24, 1);
+      bulb.add(halo);
       this.treePivot.add(bulb);
-      this.treeLights.push({ mat, idx: i, t, phase: Math.random() * Math.PI * 2 });
+      this.treeLights.push({ mat, halo, idx: i, t, phase: Math.random() * Math.PI * 2 });
     }
 
     // 22 Glossy Ceramic & Rose-Gold Tree Baubles + 8 Golden Bells
@@ -888,7 +921,12 @@ export class ChristmasScene3D {
         color: 0xffd66b, emissive: 0xffa629, emissiveIntensity: 1.2, metalness: 0.65, roughness: 0.2
       })
     );
-    this.starGroup.add(starMesh);
+    // Subtle local warm glow sprite behind the star topper (crisp, no full-screen haze!)
+    const starHalo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffc857, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    starHalo.scale.set(1.25, 1.25, 1);
+    this.starGroup.add(starMesh, starHalo);
     this.treePivot.add(this.starGroup);
 
     this.treePivot.traverse((o) => { if (o.isMesh) o.userData = tag; });
@@ -961,10 +999,11 @@ export class ChristmasScene3D {
       this._registerFloatable(p, p.position.clone(), p.rotation.clone());
     });
 
-    // High-Craft Sculpted Velvet Christmas Teddy Bear tucked under the quilt!
+    // High-Craft Sculpted Velvet Christmas Teddy Bear tucked snugly UNDER the blanket!
     this.bedBear = this._createPlushTeddyBear();
-    this.bedBear.position.set(-3.35, 0.92, -0.45);
-    this.bedBear.rotation.y = Math.PI * 0.5;
+    this.bedBear.scale.setScalar(0.85);
+    this.bedBear.position.set(-3.42, 0.68, -0.35);
+    this.bedBear.rotation.set(-Math.PI * 0.42, Math.PI * 0.5, 0);
     this.scene.add(this.bedBear);
     this._registerFloatable(this.bedBear, this.bedBear.position.clone(), this.bedBear.rotation.clone(), () => this.state.blanketOpen);
 
@@ -1355,7 +1394,7 @@ export class ChristmasScene3D {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 1.0 },
-        uSizeScale: { value: sizeScale * Math.min(window.devicePixelRatio || 1, 2) * 115.0 }
+        uSizeScale: { value: sizeScale * Math.min(window.devicePixelRatio || 1, 2) * 195.0 }
       },
       vertexShader: `
         attribute float aSize;
@@ -1372,7 +1411,7 @@ export class ChristmasScene3D {
           vAngle = aAngle + uTime * 1.4;
           vTwinkle = 0.72 + 0.28 * sin(uTime * 6.5 + aPhase);
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((aSize * uSizeScale * (0.86 + 0.18 * vTwinkle)) / max(0.6, -mvPosition.z), 4.0, 34.0);
+          gl_PointSize = clamp((aSize * uSizeScale * (0.86 + 0.18 * vTwinkle)) / max(0.6, -mvPosition.z), 6.0, 52.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1817,7 +1856,6 @@ export class ChristmasScene3D {
     if (!p) return false;
     this.state.preset = name;
     this.state.lightMode = p.lightMode;
-    this.bloomPass.strength = p.bloomStrength;
     return true;
   }
 
@@ -1899,8 +1937,6 @@ export class ChristmasScene3D {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.composer.setSize(window.innerWidth, window.innerHeight);
-      this.bloomPass.setSize(window.innerWidth, window.innerHeight);
     });
 
     const onKey = (e, down) => {
@@ -1977,7 +2013,7 @@ export class ChristmasScene3D {
     this._updateVFXAndCollectibles(dt);
     this._updateHoverHint(dt);
 
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   }
 
   _updatePlayer(dt) {
@@ -2134,7 +2170,12 @@ export class ChristmasScene3D {
       const hex = palette[lt.idx % palette.length];
       lt.mat.color.setHex(hex);
       lt.mat.emissive.setHex(hex);
-      lt.mat.emissiveIntensity = 0.65 + 0.75 * (0.5 + 0.5 * Math.sin(this.time * 2.8 + lt.phase));
+      const wave = 0.5 + 0.5 * Math.sin(this.time * 2.8 + lt.phase);
+      lt.mat.emissiveIntensity = 0.75 + 0.75 * wave;
+      if (lt.halo) {
+        lt.halo.material.color.setHex(hex);
+        lt.halo.material.opacity = 0.22 + 0.34 * wave;
+      }
     }
     if (this.starPulse > 0) this.starPulse = Math.max(0, this.starPulse - dt * 1.4);
     this.starGroup.rotation.y = this.time * 0.75;
