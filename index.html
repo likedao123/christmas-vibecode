@@ -2,12 +2,18 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Christmas VibeCode 3D — 可交互 3D 圣诞节场景</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Christmas Spaceship 3D — 深空暖琥珀圣诞飞船生活舱</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <canvas id="scene" aria-label="可交互 3D 圣诞节冬夜场景"></canvas>
+  <canvas id="scene" aria-label="可交互 3D 深空圣诞飞船生活舱"></canvas>
+
+  <!-- Center First-Person Crosshair & Smart Target Hint -->
+  <div class="crosshair-wrap" id="crosshair-wrap">
+    <div class="crosshair-dot" id="crosshair-dot"></div>
+    <div class="target-hint hidden" id="target-hint"></div>
+  </div>
 
   <!-- Floating Toast Feedback -->
   <div id="toast-layer" aria-live="polite"></div>
@@ -15,45 +21,45 @@
   <!-- Top HUD -->
   <header class="hud-top" id="hud-top">
     <div class="brand-card glass">
-      <div class="brand-badge" title="Merry Christmas 3D!">🎄</div>
+      <div class="brand-badge" title="Christmas Spaceship">🚀</div>
       <div class="brand-text">
         <div class="brand-title">
-          Christmas <span class="accent-code">VibeCode</span> <span class="badge-3d">3D</span>
+          Christmas <span class="accent-code">Spaceship</span> <span class="badge-3d">3D</span>
         </div>
         <div class="brand-sub" id="scene-hint">
-          拖拽 360° 旋转 · 滚轮缩放 · 点树挂 3D 装饰 · 点星星/礼物/雪人/木屋互动
+          WASD 走动 · 拖拽环顾 · 点礼盒/小球/被子/抽屉/圣诞树 · 穿舷窗看地球
         </div>
       </div>
     </div>
 
     <div class="top-actions glass">
+      <button class="icon-btn" id="btn-zerog" title="开启/关闭全舱失重 (G)">
+        <span class="btn-icon">🪐</span>
+        <span class="btn-label">全舱失重</span>
+      </button>
+      <button class="icon-btn" id="btn-spacewalk" title="穿过舷窗飞到深空看地球和月球 (P)">
+        <span class="btn-icon" id="space-icon">🚀</span>
+        <span class="btn-label" id="space-label">穿出舷窗</span>
+      </button>
+      <button class="icon-btn" id="btn-shake" title="摇晃圣诞树掉金铃铛">
+        <span class="btn-icon">🎄</span>
+        <span class="btn-label">摇树</span>
+      </button>
       <button class="icon-btn" id="btn-music" title="开启/关闭圣诞八音盒音乐 (M)">
         <span class="btn-icon" id="music-icon">🔇</span>
         <span class="btn-label">八音盒</span>
       </button>
-      <button class="icon-btn active" id="btn-orbit" title="开启/暂停 360° 自动环绕 (R)">
-        <span class="btn-icon">🔄</span>
-        <span class="btn-label">环绕</span>
+      <button class="icon-btn desktop-only" id="btn-fps" title="切换鼠标锁定 FPS 视角 (L / ESC退出)">
+        <span class="btn-icon">🎯</span>
+        <span class="btn-label">锁定视角</span>
       </button>
-      <button class="icon-btn" id="btn-santa" title="召唤 3D 圣诞老人雪橇 (S)">
-        <span class="btn-icon">🛷</span>
-        <span class="btn-label">圣诞老人</span>
-      </button>
-      <button class="icon-btn" id="btn-fireworks" title="燃放 3D 圣诞烟花 (F)">
-        <span class="btn-icon">🎆</span>
-        <span class="btn-label">放烟花</span>
-      </button>
-      <button class="icon-btn active" id="btn-terminal" title="打开/收起 VibeCode 控制台 (`)">
+      <button class="icon-btn" id="btn-terminal" title="打开/收起 VibeCode 控制台 (`)">
         <span class="btn-icon">&gt;_</span>
         <span class="btn-label">VibeCode</span>
       </button>
-      <button class="icon-btn" id="btn-zen" title="纯净观赏模式 (H)">
+      <button class="icon-btn" id="btn-zen" title="纯净拍照模式 (H)">
         <span class="btn-icon">✨</span>
-        <span class="btn-label">纯净</span>
       </button>
-      <a class="icon-btn link-2d" href="index-2d.html" title="切换到 2D 艺术插画版">
-        <span class="btn-icon">2D</span>
-      </a>
     </div>
   </header>
 
@@ -62,41 +68,30 @@
     ✨ 显示界面
   </button>
 
-  <!-- 3D Camera Viewpoint Pill (Top Center-Left) -->
-  <nav class="camera-bar glass" id="camera-group" aria-label="3D 镜头视角">
-    <span class="cam-label">🎥 镜头</span>
-    <button class="cam-btn active" data-view="overview">全景</button>
-    <button class="cam-btn" data-view="tree">圣诞树</button>
-    <button class="cam-btn" data-view="cabin">木屋</button>
-    <button class="cam-btn" data-view="snowman">雪人</button>
-    <button class="cam-btn" data-view="top">俯瞰</button>
-  </nav>
-
-  <!-- Collapsible VibeCode Live Console -->
-  <aside class="vibecode-panel glass" id="vibecode-panel">
+  <!-- Collapsible VibeCode Live Console (Collapsed by default for clean FPS view) -->
+  <aside class="vibecode-panel glass collapsed" id="vibecode-panel">
     <div class="panel-header">
       <div class="window-dots">
         <span class="dot red"></span>
         <span class="dot yellow"></span>
         <span class="dot green"></span>
       </div>
-      <span class="panel-title">vibe.christmas.3d.js — Live 3D REPL</span>
+      <span class="panel-title">spaceship.xmas.js — Live 3D REPL</span>
       <button class="panel-close" id="btn-close-terminal" title="收起控制台">×</button>
     </div>
 
     <div class="code-preview" id="code-log">
-      <div class="log-line comment">// 欢迎来到 3D 圣诞 VibeCode！拖拽旋转视角，或运行代码实时操控 3D 世界</div>
-      <div class="log-line code">camera(<span class="str">"overview"</span>); orbit(<span class="str">true</span>);</div>
-      <div class="log-line code">scene.preset(<span class="str">"cozy"</span>); tree.lights(<span class="str">"warm"</span>);</div>
+      <div class="log-line comment">// 欢迎登上暖琥珀圣诞飞船！运行代码或直接与舱内物品互动</div>
+      <div class="log-line code">ship.zeroG(<span class="str">false</span>); ship.preset(<span class="str">"amber"</span>);</div>
     </div>
 
     <div class="quick-snippets" id="quick-snippets">
-      <button class="snippet-chip" data-cmd='camera("cabin")'>camera("cabin")</button>
-      <button class="snippet-chip" data-cmd='preset("cyber")'>preset("cyber")</button>
+      <button class="snippet-chip" data-cmd="zeroG()">zeroG()</button>
+      <button class="snippet-chip" data-cmd="space()">space()</button>
+      <button class="snippet-chip" data-cmd="shake()">shake()</button>
+      <button class="snippet-chip" data-cmd="blanket()">blanket()</button>
+      <button class="snippet-chip" data-cmd="party()">party()</button>
       <button class="snippet-chip" data-cmd="santa()">santa()</button>
-      <button class="snippet-chip" data-cmd="fireworks(5)">fireworks(5)</button>
-      <button class="snippet-chip" data-cmd="decorate(10)">decorate(10)</button>
-      <button class="snippet-chip" data-cmd='wish("3D圣诞快乐，代码零Bug！")'>wish("零Bug")</button>
       <button class="snippet-chip" data-cmd="help()">help()</button>
     </div>
 
@@ -105,75 +100,48 @@
       <input
         type="text"
         id="repl-input"
-        placeholder='输入 3D 指令如 camera("tree"), snow(100), santa()...'
+        placeholder='输入指令如 zeroG(true), space(), party(), santa()...'
         spellcheck="false"
       />
       <button type="submit" class="repl-run">Run ↵</button>
     </form>
   </aside>
 
-  <!-- Bottom Floating Vibe Dock -->
+  <!-- Mobile / Touch Virtual Joystick (Bottom-Left) -->
+  <div class="joystick-zone" id="joystick-zone" aria-label="移动摇杆">
+    <div class="joystick-base" id="joystick-base">
+      <div class="joystick-knob" id="joystick-knob"></div>
+    </div>
+  </div>
+
+  <!-- Mobile / Spaceflight Action & Vertical Flight Buttons (Bottom-Right) -->
+  <div class="touch-actions" id="touch-actions">
+    <button class="touch-btn flight-only hidden" id="btn-fly-up" title="上升">⬆</button>
+    <button class="touch-btn flight-only hidden" id="btn-fly-down" title="下降">⬇</button>
+    <button class="touch-btn primary-act" id="btn-act" title="与准星目标互动">✨ 互动</button>
+  </div>
+
+  <!-- Compact Bottom Atmosphere Bar -->
   <footer class="hud-bottom" id="hud-bottom">
     <div class="dock glass">
       <div class="dock-section">
-        <span class="section-label">氛围 Vibe</span>
+        <span class="section-label">舱内氛围</span>
         <div class="pill-group" id="preset-group">
-          <button class="pill active" data-preset="cozy">🔥 暖冬小屋</button>
-          <button class="pill" data-preset="aurora">🌌 极光梦境</button>
-          <button class="pill" data-preset="cyber">⚡ 赛博圣诞</button>
-          <button class="pill" data-preset="blizzard">❄️ 暴雪派对</button>
+          <button class="pill active" data-preset="amber">🔥 暖琥珀</button>
+          <button class="pill" data-preset="aurora">🌌 极光舱</button>
+          <button class="pill" data-preset="cyber">⚡ 赛博舱</button>
+          <button class="pill" data-preset="cozy">🍬 糖果夜</button>
         </div>
       </div>
 
       <div class="dock-divider"></div>
 
       <div class="dock-section">
-        <span class="section-label">彩灯模式</span>
-        <div class="pill-group" id="light-group">
-          <button class="pill active" data-light="warm">暖金</button>
-          <button class="pill" data-light="candy">糖果</button>
-          <button class="pill" data-light="aurora">极光</button>
-          <button class="pill" data-light="neon">霓虹</button>
-        </div>
+        <button class="pill" id="btn-party" title="全舱失重 + 摇树 + 爱心全开">🎉 圣诞狂欢</button>
+        <button class="pill" id="btn-santa" title="召唤太空圣诞老人飞过舷窗">🛷 太空圣诞老人</button>
       </div>
-
-      <div class="dock-divider"></div>
-
-      <div class="dock-section sliders-section">
-        <label class="slider-item">
-          <span>❄️ 雪量 <strong id="val-snow">65</strong></span>
-          <input type="range" id="slider-snow" min="0" max="100" value="65" />
-        </label>
-        <label class="slider-item">
-          <span>🌬️ 风速 <strong id="val-wind">20</strong></span>
-          <input type="range" id="slider-wind" min="-80" max="80" value="20" />
-        </label>
-      </div>
-
-      <div class="dock-divider"></div>
-
-      <form class="dock-section wish-form" id="wish-form" autocomplete="off">
-        <input
-          type="text"
-          id="wish-input"
-          maxlength="28"
-          placeholder="写下圣诞愿望，放飞 3D 天灯..."
-        />
-        <button type="submit" class="wish-btn" title="放飞 3D 许愿天灯">🏮 许愿</button>
-      </form>
     </div>
   </footer>
-
-  <!-- Interactive 3D Ornament Picker Bar (Left) -->
-  <div class="ornament-bar glass" id="ornament-bar" title="选择点击 3D 圣诞树时挂上的立体装饰物">
-    <span class="ornament-bar-label">挂件</span>
-    <button class="orn-btn active" data-orn="bauble" title="金属彩球">🔴</button>
-    <button class="orn-btn" data-orn="gold" title="鎏金星钻">🟡</button>
-    <button class="orn-btn" data-orn="code" title="全息代码 </>">&lt;/&gt;</button>
-    <button class="orn-btn" data-orn="candy" title="立体拐杖糖">🍬</button>
-    <button class="orn-btn" data-orn="bell" title="圣诞金铃">🔔</button>
-    <button class="orn-btn" data-orn="clear" title="清空自定义挂件">🧹</button>
-  </div>
 
   <script src="audio.js"></script>
   <script type="module" src="app3d.js"></script>
