@@ -1333,30 +1333,33 @@ export class ChristmasScene3D {
     return item;
   }
 
-  // ===== Custom GLSL Gaussian Splat Shader Material Factory =====
+  // ===== Custom GLSL Anisotropic 3D Gaussian Splat Shader (True Colored NormalBlending — ZERO Whiteout!) =====
   _createGaussianSplatMaterial(sizeScale = 1.0) {
     return new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 1.0 },
-        uSizeScale: { value: sizeScale * Math.min(window.devicePixelRatio || 1, 2) * 180.0 }
+        uSizeScale: { value: sizeScale * Math.min(window.devicePixelRatio || 1, 2) * 115.0 }
       },
       vertexShader: `
         attribute float aSize;
         attribute float aPhase;
+        attribute float aAngle;
         attribute vec3 aColor;
         uniform float uTime;
         uniform float uSizeScale;
         varying vec3 vColor;
         varying float vTwinkle;
+        varying float vAngle;
         void main() {
           vColor = aColor;
-          vTwinkle = 0.65 + 0.35 * sin(uTime * 7.5 + aPhase);
+          vAngle = aAngle + uTime * 1.4;
+          vTwinkle = 0.72 + 0.28 * sin(uTime * 6.5 + aPhase);
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((aSize * uSizeScale * (0.82 + 0.28 * vTwinkle)) / max(0.5, -mvPosition.z), 3.0, 96.0);
+          gl_PointSize = clamp((aSize * uSizeScale * (0.86 + 0.18 * vTwinkle)) / max(0.6, -mvPosition.z), 4.0, 34.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -1364,85 +1367,113 @@ export class ChristmasScene3D {
         uniform float uOpacity;
         varying vec3 vColor;
         varying float vTwinkle;
+        varying float vAngle;
         void main() {
           vec2 uv = gl_PointCoord - vec2(0.5);
-          float d2 = dot(uv, uv);
+          // Rotate UV to create authentic anisotropic elliptical 3D Gaussian splats!
+          float c = cos(vAngle);
+          float s = sin(vAngle);
+          vec2 ruv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+          ruv.x *= 0.82;
+          ruv.y *= 1.48;
+          float d2 = dot(ruv, ruv);
           if (d2 > 0.25) discard;
-          // True Gaussian bell curve + crisp sparkling star core!
-          float gauss = exp(-d2 * 18.0);
-          float core = exp(-d2 * 64.0);
-          vec3 finalCol = mix(vColor, vec3(1.0, 0.98, 0.95), core * 0.72) * (1.15 + 0.45 * vTwinkle);
-          float alpha = (gauss * 0.85 + core * 0.4) * uOpacity;
-          gl_FragColor = vec4(finalCol, alpha);
+          // Rich saturated Gaussian falloff — preserves vivid color without blowing out to white!
+          float gauss = exp(-d2 * 14.5);
+          float centerHighlight = exp(-d2 * 45.0) * 0.22;
+          vec3 richCol = vColor * (0.95 + 0.35 * vTwinkle) + vColor * centerHighlight;
+          float alpha = smoothstep(0.02, 0.85, gauss) * 0.92 * uOpacity;
+          gl_FragColor = vec4(richCol, alpha);
         }
       `
     });
   }
 
-  _spawnFlashLight(pos, colorHex, intensity = 5.5) {
-    const lt = new THREE.PointLight(colorHex, intensity, 10, 1.5);
+  _spawnFlashLight(pos, colorHex, intensity = 2.2) {
+    const lt = new THREE.PointLight(colorHex, intensity, 7, 1.8);
     lt.position.copy(pos);
     this.scene.add(lt);
     this.flashLights.push({ light: lt, life: 1.0, maxI: intensity });
   }
 
-  // ===== 1. Cinematic Multi-Stage Gaussian Splat Gift Unboxing! =====
+  // ===== 1. True Colored 3D Gaussian Splat Gift-Surface Shatter Unboxing! =====
   _startGiftUnbox(idx) {
     const g = this.gifts[idx];
     if (!g || g.opened || g.charging > 0) return;
-    g.charging = 0.001; // triggers 0.24s glowing squash-and-charge before Gaussian explosion!
+    g.charging = 0.001;
     this.audio.playSwitch();
   }
 
   _detonateGiftGaussian(idx) {
     const g = this.gifts[idx];
     const origin = g.group.position.clone();
+    const rotY = g.group.rotation.y;
     g.group.visible = false;
     g.floatRef.active = false;
     g.opened = true;
     g.charging = 0;
 
     this.audio.playGaussianBurst();
-    this._spawnFlashLight(origin.clone().add(new THREE.Vector3(0, 0.3, 0)), g.ribbon, 6.2);
+    this._spawnFlashLight(origin.clone().add(new THREE.Vector3(0, 0.28, 0)), g.color, 2.4);
 
-    // Expanding Golden Shockwave Halo Ring
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 40), ringMat);
+    // Delicate colored shockwave ring (NOT white!)
+    const ringMat = new THREE.MeshBasicMaterial({ color: g.color, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.28, 44), ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(origin.x, origin.y + 0.1, origin.z);
+    ring.position.set(origin.x, origin.y + 0.08, origin.z);
     this.scene.add(ring);
 
-    // 680 Custom GLSL Shader Gaussian Splats exploding in lush slow-mo bloom!
-    const num = 680;
+    // 560 Anisotropic Colored 3D Gaussian Splats sampled directly on the Gift Box faces & golden ribbons!
+    const num = 560;
     const pos = new Float32Array(num * 3);
     const col = new Float32Array(num * 3);
     const sizes = new Float32Array(num);
     const phases = new Float32Array(num);
+    const angles = new Float32Array(num);
     const vels = [];
 
-    const cMain = new THREE.Color(g.color);
-    const cRib = new THREE.Color(g.ribbon);
-    const cGold = new THREE.Color(0xffe082);
-    const cPearl = new THREE.Color(0xfff5e6);
+    // Deep saturated festive jewel palette tailored to this gift box
+    const cBox = new THREE.Color(g.color).offsetHSL(0, 0.14, -0.04);
+    const cBoxDeep = new THREE.Color(g.color).offsetHSL(-0.04, 0.18, -0.14);
+    const cRib = new THREE.Color(g.ribbon).offsetHSL(0, 0.16, -0.08);
+    const cGold = new THREE.Color('#ffaa22');
+    const half = 0.28;
 
     for (let i = 0; i < num; i++) {
-      pos[i * 3] = origin.x + (Math.random() - 0.5) * 0.28;
-      pos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.28;
-      pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.28;
+      // Sample on one of the 6 box faces so the gift literally dissolves into colored Gaussian splats!
+      const face = i % 6;
+      let lx = (Math.random() * 2 - 1) * half;
+      let ly = (Math.random() * 2 - 1) * half;
+      let lz = (Math.random() * 2 - 1) * half;
+      if (face === 0) lx = half;
+      else if (face === 1) lx = -half;
+      else if (face === 2) ly = half;
+      else if (face === 3) ly = -half;
+      else if (face === 4) lz = half;
+      else lz = -half;
 
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const layer = i < 240 ? (0.7 + Math.random() * 1.4) : (1.8 + Math.random() * 3.6);
+      // Determine if this point sits on the cross ribbon or top bow
+      const isRibbon = (Math.abs(lx) < 0.065 || Math.abs(lz) < 0.065) || (face === 2 && Math.hypot(lx, lz) < 0.14);
+
+      const localV = new THREE.Vector3(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+      pos[i * 3] = origin.x + localV.x;
+      pos[i * 3 + 1] = origin.y + localV.y;
+      pos[i * 3 + 2] = origin.z + localV.z;
+
+      // Outward radial velocity along face normal + graceful upward bloom
+      const outDir = localV.clone().normalize();
+      const spd = isRibbon ? (1.6 + Math.random() * 2.2) : (1.1 + Math.random() * 2.4);
       vels.push(new THREE.Vector3(
-        Math.sin(phi) * Math.cos(theta) * layer,
-        Math.abs(Math.cos(phi)) * layer * 0.85 + 0.85,
-        Math.sin(phi) * Math.sin(theta) * layer
+        outDir.x * spd + (Math.random() - 0.5) * 0.6,
+        Math.max(0.35, outDir.y * spd * 0.9 + 0.95 + Math.random() * 0.9),
+        outDir.z * spd + (Math.random() - 0.5) * 0.6
       ));
 
-      const c = i % 4 === 0 ? cGold : i % 4 === 1 ? cMain : i % 4 === 2 ? cRib : cPearl;
+      const c = isRibbon ? (i % 3 === 0 ? cGold : cRib) : (i % 2 === 0 ? cBox : cBoxDeep);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-      sizes[i] = 0.08 + Math.random() * 0.26;
+      sizes[i] = isRibbon ? (0.09 + Math.random() * 0.11) : (0.11 + Math.random() * 0.14);
       phases[i] = Math.random() * Math.PI * 2;
+      angles[i] = Math.random() * Math.PI * 2;
     }
 
     const geo = new THREE.BufferGeometry();
@@ -1450,28 +1481,31 @@ export class ChristmasScene3D {
     geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-    const mat = this._createGaussianSplatMaterial(1.1);
+    geo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+    const mat = this._createGaussianSplatMaterial(1.0);
     const points = new THREE.Points(geo, mat);
     this.scene.add(points);
 
-    // 32 Glossy 3D Metallic Ribbon Confetti Strips tumbling in 3D space!
+    // 34 Glossy Colored 3D Ribbon Confetti Strips tumbling in 3D space!
     const confetti = [];
-    const confGeo = new THREE.PlaneGeometry(0.06, 0.14);
-    for (let i = 0; i < 32; i++) {
+    const confGeo = new THREE.PlaneGeometry(0.065, 0.15);
+    const confPalette = [g.color, g.ribbon, 0xffaa22, 0xff5c8a, 0x38d9a9];
+    for (let i = 0; i < 34; i++) {
+      const hex = confPalette[i % confPalette.length];
       const cMat = new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? g.ribbon : g.color,
-        emissive: i % 2 === 0 ? g.ribbon : g.color,
-        emissiveIntensity: 0.45,
-        metalness: 0.8, roughness: 0.15, side: THREE.DoubleSide
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 0.28,
+        metalness: 0.65, roughness: 0.22, side: THREE.DoubleSide
       });
       const m = new THREE.Mesh(confGeo, cMat);
       m.position.copy(origin);
       this.scene.add(m);
       const a = Math.random() * Math.PI * 2;
-      const spd = 1.2 + Math.random() * 2.4;
+      const spd = 1.2 + Math.random() * 2.3;
       confetti.push({
         mesh: m, mat: cMat,
-        vel: new THREE.Vector3(Math.cos(a) * spd, 1.8 + Math.random() * 2.2, Math.sin(a) * spd),
+        vel: new THREE.Vector3(Math.cos(a) * spd, 1.9 + Math.random() * 2.0, Math.sin(a) * spd),
         rot: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9)
       });
     }
@@ -1572,11 +1606,11 @@ export class ChristmasScene3D {
     geo.center();
 
     const mat = new THREE.MeshPhysicalMaterial({
-      color: 0xff6e9f,
-      emissive: 0xff3b7f,
-      emissiveIntensity: 1.35,
+      color: 0xff3d7f,
+      emissive: 0xd91c5c,
+      emissiveIntensity: 0.62,
       roughness: 0.08,
-      metalness: 0.12,
+      metalness: 0.14,
       clearcoat: 1.0,
       clearcoatRoughness: 0.04,
       transparent: true,
@@ -1589,34 +1623,35 @@ export class ChristmasScene3D {
     const o = this.floorOrbs[idx];
     if (!o || o.popped) return;
 
-    const origin = o.group.position.clone().add(new THREE.Vector3(0, 0.52, 0));
+    const origin = o.group.position.clone().add(new THREE.Vector3(0, 0.56, 0));
     o.popped = true;
     o.group.visible = false;
     o.floatRef.active = false;
     o.respawnTimer = 8.0;
 
     this.audio.playHeartPop();
-    this._spawnFlashLight(origin, 0xff6e9f, 5.2);
+    this._spawnFlashLight(origin, 0xff4081, 2.2);
 
-    // Layer 1: Sculpted Beveled Rose-Quartz 3D Crystal Heart Core!
+    // Layer 1: Sculpted Beveled Ruby-Rose 3D Crystal Heart Core!
     const heartObj = this._createSculptedHeartMesh();
     heartObj.mesh.position.copy(origin);
     heartObj.mesh.rotation.y = this.player.yaw;
     heartObj.mesh.scale.setScalar(0.01);
     this.scene.add(heartObj.mesh);
 
-    // Layer 2: 460 Custom-Shader Sparkling Gaussian Bokeh Splats along 3D Heart Contour + Spiral Ribbon!
-    const num = 460;
+    // Layer 2: 380 Saturated Ruby/Rose/Gold Anisotropic Gaussian Splats orbiting gracefully OUTSIDE the heart!
+    const num = 380;
     const pos = new Float32Array(num * 3);
     const col = new Float32Array(num * 3);
     const sizes = new Float32Array(num);
     const phases = new Float32Array(num);
+    const angles = new Float32Array(num);
     const heartOffsets = [];
 
-    const cRose = new THREE.Color(0xff5c96);
-    const cBlush = new THREE.Color(0xffb3cf);
-    const cGold = new THREE.Color(0xffe494);
-    const cOrb = new THREE.Color(o.color);
+    const cRuby = new THREE.Color('#ff1e6b');
+    const cCoral = new THREE.Color('#ff5e8e');
+    const cGold = new THREE.Color('#ffae2b');
+    const cOrb = new THREE.Color(o.color).offsetHSL(0, 0.14, -0.06);
 
     for (let i = 0; i < num; i++) {
       pos[i * 3] = origin.x;
@@ -1624,28 +1659,29 @@ export class ChristmasScene3D {
       pos[i * 3 + 2] = origin.z;
 
       let localV;
-      if (i < 340) {
-        // Dense shimmering 3D heart shell outline!
-        const t = (i / 340) * Math.PI * 2;
-        const shell = 0.86 + Math.random() * 0.24;
-        const hx = 16 * Math.pow(Math.sin(t), 3) * 0.036 * shell;
-        const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.036 * shell;
-        const hz = (Math.random() - 0.5) * 0.28 * Math.sin(t * 0.5 + 0.5);
+      if (i < 260) {
+        // Wider crisp 3D heart halo framing the sculpted crystal heart (never obscuring it!)
+        const t = (i / 260) * Math.PI * 2;
+        const shell = 1.18 + Math.random() * 0.28;
+        const hx = 16 * Math.pow(Math.sin(t), 3) * 0.038 * shell;
+        const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.038 * shell;
+        const hz = (Math.random() - 0.5) * 0.24;
         localV = new THREE.Vector3(hx, hy, hz);
       } else {
-        // Orbiting golden fairy stardust ribbon around the crystal heart!
-        const s = (i - 340) / 120;
+        // Double golden stardust spiral around the crystal heart
+        const s = (i - 260) / 120;
         const ang = s * Math.PI * 4;
-        const r = 0.68 + Math.sin(s * Math.PI) * 0.16;
-        localV = new THREE.Vector3(Math.cos(ang) * r, (s - 0.5) * 0.9, Math.sin(ang) * r);
+        const r = 0.78 + Math.sin(s * Math.PI) * 0.18;
+        localV = new THREE.Vector3(Math.cos(ang) * r, (s - 0.5) * 0.95, Math.sin(ang) * r);
       }
       localV.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw);
       heartOffsets.push(localV);
 
-      const c = i >= 340 ? cGold : (i % 3 === 0 ? cRose : i % 3 === 1 ? cBlush : cOrb);
+      const c = i >= 260 ? cGold : (i % 3 === 0 ? cRuby : i % 3 === 1 ? cCoral : cOrb);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-      sizes[i] = i >= 340 ? (0.06 + Math.random() * 0.09) : (0.07 + Math.random() * 0.14);
+      sizes[i] = i >= 260 ? (0.06 + Math.random() * 0.08) : (0.07 + Math.random() * 0.11);
       phases[i] = Math.random() * Math.PI * 2;
+      angles[i] = Math.random() * Math.PI * 2;
     }
 
     const geo = new THREE.BufferGeometry();
@@ -1653,13 +1689,14 @@ export class ChristmasScene3D {
     geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-    const mat = this._createGaussianSplatMaterial(0.95);
+    geo.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+    const mat = this._createGaussianSplatMaterial(0.92);
     const points = new THREE.Points(geo, mat);
     this.scene.add(points);
 
-    // Soft Pink Shockwave Halo Ring
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff8ab8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.2, 36), ringMat);
+    // Delicate Rose-Pink Shockwave Ring (no additive whiteout!)
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff4081, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 40), ringMat);
     ring.position.copy(origin);
     ring.rotation.y = this.player.yaw;
     this.scene.add(ring);
@@ -2128,8 +2165,8 @@ export class ChristmasScene3D {
         const t = Math.min(1, g.charging / 0.24);
         const swell = 1 + Math.sin(t * Math.PI * 1.5) * 0.16;
         g.group.scale.set(swell, 1 - t * 0.16 + swell * 0.12, swell);
-        g.boxMat.emissive.setHex(g.ribbon);
-        g.boxMat.emissiveIntensity = t * 2.2;
+        g.boxMat.emissive.setHex(g.color);
+        g.boxMat.emissiveIntensity = t * 0.65;
         if (g.charging >= 0.24) {
           g.group.scale.setScalar(1);
           g.boxMat.emissiveIntensity = 0;
@@ -2276,7 +2313,7 @@ export class ChristmasScene3D {
           const ov = fx.heartOffsets[j];
           const rx = ov.x * cs - ov.z * sn;
           const rz = ov.x * sn + ov.z * cs;
-          const drift = j >= 340 ? 1.0 : beat;
+          const drift = j >= 260 ? 1.0 : beat;
           p.setXYZ(
             j,
             fx.origin.x + rx * pop * drift,
