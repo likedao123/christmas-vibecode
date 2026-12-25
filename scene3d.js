@@ -1,16 +1,20 @@
 import * as THREE from './vendor/three.module.min.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { EffectComposer } from './vendor/EffectComposer.js';
+import { RenderPass } from './vendor/RenderPass.js';
+import { UnrealBloomPass } from './vendor/UnrealBloomPass.js';
+import { OutputPass } from './vendor/OutputPass.js';
 
 /**
- * ChristmasSpaceshipScene3D
- * A warm-amber 3D Christmas living cabin floating in deep space beside Earth & Moon.
- * Interactions:
- * - First-person walking inside cabin & flying straight through the panoramic viewport into deep space
- * - Click gift boxes -> Gaussian-splat volumetric particle explosion + cute 3D collectible reveal
- * - Click floor orbs -> Explode into a 3D floating luminous heart formation
- * - Click bed quilt -> Smoothly lift/flip blanket to reveal sleepy plush Christmas bear
- * - Click desk drawers -> Smoothly slide open 3 drawers with hidden mini treasures
- * - Click Christmas tree -> Springy wobble + golden bells drop, bounce & chime
- * - Toggle Full-Cabin Zero-Gravity -> All loose objects & bells float and tumble in weightlessness!
+ * ChristmasScene3D — High-Craft Warm-Amber 3D Christmas Spaceship Living Cabin
+ * Upgraded with:
+ * - PMREM Studio Environment Reflections + UnrealBloomPass Cinematic Glow
+ * - Smooth Curved Arched Spaceship Architecture + Beveled RoundedBox Furniture
+ * - Sculpted 8-Tier Fluted Fir Tree with 3D TubeGeometry Golden Garland & Ceramic Baubles
+ * - Vertex-Deformed Draped Knit Quilt Blanket + Sculpted Plush Velvet Christmas Bear
+ * - Custom GLSL Shader Gaussian-Splat Unboxing Explosions + 3D Confetti + Hologram Pedestal
+ * - Dual-Layer Sculpted Rose-Quartz Crystal Heart + 460-Splat Beating 3D Heart Aura
  */
 export class ChristmasScene3D {
   constructor(canvas, audio, callbacks = {}) {
@@ -19,8 +23,8 @@ export class ChristmasScene3D {
     this.callbacks = callbacks;
 
     this.state = {
-      preset: 'amber',     // 'amber' | 'aurora' | 'cyber' | 'cozy'
-      lightMode: 'warm',   // 'warm' | 'candy' | 'aurora' | 'neon'
+      preset: 'amber',
+      lightMode: 'warm',
       zeroG: false,
       inSpace: false,
       blanketOpen: false,
@@ -30,31 +34,31 @@ export class ChristmasScene3D {
     this.presets = {
       amber: {
         cabinGlow: new THREE.Color('#ffaa44'),
-        hemiSky: new THREE.Color('#ffd9a8'),
-        hemiGround: new THREE.Color('#3b2820'),
+        hemiSky: new THREE.Color('#ffe0b5'),
+        hemiGround: new THREE.Color('#3d2920'),
         lightMode: 'warm',
-        exposure: 1.18
+        bloomStrength: 0.42
       },
       aurora: {
         cabinGlow: new THREE.Color('#5ef2c0'),
-        hemiSky: new THREE.Color('#b5fff0'),
-        hemiGround: new THREE.Color('#1d3442'),
+        hemiSky: new THREE.Color('#b8fff0'),
+        hemiGround: new THREE.Color('#1c3342'),
         lightMode: 'aurora',
-        exposure: 1.15
+        bloomStrength: 0.48
       },
       cyber: {
-        cabinGlow: new THREE.Color('#ff54b0'),
+        cabinGlow: new THREE.Color('#ff4db2'),
         hemiSky: new THREE.Color('#ffb8ec'),
         hemiGround: new THREE.Color('#2c1642'),
         lightMode: 'neon',
-        exposure: 1.22
+        bloomStrength: 0.54
       },
       cozy: {
-        cabinGlow: new THREE.Color('#ff884d'),
-        hemiSky: new THREE.Color('#ffe0bd'),
-        hemiGround: new THREE.Color('#40241c'),
+        cabinGlow: new THREE.Color('#ff8547'),
+        hemiSky: new THREE.Color('#ffe2c2'),
+        hemiGround: new THREE.Color('#42251c'),
         lightMode: 'candy',
-        exposure: 1.16
+        bloomStrength: 0.44
       }
     };
 
@@ -66,82 +70,80 @@ export class ChristmasScene3D {
     };
 
     this.fortunes = [
-      '🎁 高斯拆盒成功：解锁「星际圣诞小熊」！祝你永远被温暖包围 🧸',
-      '🎁 高斯拆盒成功：解锁「迷你发光星河球」！愿每个愿望都闪闪发光 ✨',
-      '🎁 高斯拆盒成功：解锁「糖霜姜饼人」！新的一年甜度超标 🍪',
-      '🎁 高斯拆盒成功：解锁「星光水晶」！好运像失重一样轻盈降临 🌟',
-      '🎁 高斯拆盒成功：解锁「VibeCode 黄金魔方」！灵感爆棚、代码丝滑 🚀'
+      '🎁 高斯盲盒解锁：「星际宇航小雪熊」— 愿你的冬天被温柔包裹 🧸',
+      '🎁 高斯盲盒解锁：「土星琉璃星环球」— 浪漫与好运绕你旋转 🪐',
+      '🎁 高斯盲盒解锁：「糖霜姜饼小人」— 新的一年甜度满分 🍪',
+      '🎁 高斯盲盒解锁：「星光玫瑰水晶」— 愿望在深空里闪闪发光 ✨',
+      '🎁 高斯盲盒解锁：「迷你雪花水晶球」— 把整个星际圣诞装进口袋 ❄️'
     ];
 
-    // First-person player state (starts facing viewport, Earth, tree, gifts & orbs!)
     this.player = {
-      pos: new THREE.Vector3(-0.2, 0, 3.25),
+      pos: new THREE.Vector3(-0.2, 0, 3.2),
       vel: new THREE.Vector3(),
       vy: 0,
       onGround: true,
-      yaw: -0.06,
+      yaw: -0.05,
       pitch: 0.03,
-      eyeHeight: 1.62,
+      eyeHeight: 1.6,
       bobPhase: 0,
       stepDist: 0,
-      moveSpeed: 4.4,
+      moveSpeed: 4.3,
       spaceSpeed: 7.5,
       keys: { w: false, a: false, s: false, d: false, up: false, down: false },
       joy: { x: 0, y: 0 },
-      vertInput: 0 // mobile up/down buttons
+      vertInput: 0
     };
 
     this.clock = new THREE.Clock();
     this.time = 0;
 
-    // Interactive entity pools
-    this.floatables = [];        // Objects affected by Zero-G!
+    // Registries
+    this.floatables = [];
     this.gifts = [];
     this.floorOrbs = [];
     this.drawers = [];
     this.fallenBells = [];
     this.treeLights = [];
-    this.splatBursts = [];       // Gaussian-splat explosions & 3D heart formations
+    this.vfxEffects = [];
     this.floatingCollectibles = [];
-    this.ambientMotes = null;
+    this.steamWisps = [];
+    this.flashLights = [];
 
-    // Tree wobble state
     this.treeWobble = { angleX: 0, angleZ: 0, velX: 0, velZ: 0 };
-    this.blanketProgress = 0; // 0 = tucked, 1 = flipped open
+    this.blanketProgress = 0;
     this.starPulse = 0;
     this.santaState = { active: false, progress: 0 };
 
-    // Input state
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
     this.dragState = { active: false, pointerId: null, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false };
     this.hoverTimer = 0;
     this.lastHoverLabel = '';
 
-    this._initRenderer();
+    this._initRendererAndBloom();
     this._initTextures();
     this._initLights();
     this._buildDeepSpaceAndPlanets();
-    this._buildSpaceshipCabin();
-    this._buildCuteChristmasTree();
-    this._buildCozyBedWithBlanket();
-    this._buildDeskWithDrawers();
-    this._buildGiftBoxes();
-    this._buildFloorOrbs();
+    this._buildCurvedSpaceshipCabin();
+    this._buildHighCraftChristmasTree();
+    this._buildLuxuryBedWithDrapedBlanket();
+    this._buildNordicDeskWithDrawers();
+    this._buildLuxuryGifts();
+    this._buildGlassFloorOrbs();
     this._buildSpaceSanta();
-    this._buildAmbientCabinDust();
+    this._buildAmbientDust();
     this._bindEvents();
 
     this._syncCamera(0, 0);
     this._animate();
   }
 
-  _initRenderer() {
+  _initRendererAndBloom() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#030612');
+    this.scene.background = new THREE.Color('#020510');
 
     this.camera = new THREE.PerspectiveCamera(
-      64,
+      62,
       window.innerWidth / window.innerHeight,
       0.08,
       450
@@ -158,103 +160,201 @@ export class ChristmasScene3D {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.06;
+
+    // Realistic PBR Studio Environment Reflections (makes glass, brass, satin & wood shine!)
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    this.scene.environmentIntensity = 0.42;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    // Cinematic Post-Processing Pipeline (UnrealBloomPass)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.42, // strength
+      0.62, // radius
+      0.78  // threshold — only emissive highlights & VFX bloom!
+    );
+    this.composer.addPass(this.bloomPass);
+    this.composer.addPass(new OutputPass());
   }
 
   _initTextures() {
-    // Soft Gaussian Splat radial texture (smooth elliptical/Gaussian falloff!)
-    const gc = document.createElement('canvas');
-    gc.width = 128;
-    gc.height = 128;
-    const gg = gc.getContext('2d');
-    const ggrad = gg.createRadialGradient(64, 64, 0, 64, 64, 62);
-    ggrad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
-    ggrad.addColorStop(0.22, 'rgba(255,255,255,0.86)');
-    ggrad.addColorStop(0.52, 'rgba(255,245,235,0.34)');
-    ggrad.addColorStop(0.82, 'rgba(255,235,220,0.06)');
-    ggrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-    gg.fillStyle = ggrad;
-    gg.fillRect(0, 0, 128, 128);
-    this.splatTex = new THREE.CanvasTexture(gc);
-
-    // Warm Wood Plank Texture for Cabin Floor
+    // 1. Rich Walnut Wood Plank Texture + Bump Map
     const wc = document.createElement('canvas');
-    wc.width = 512;
-    wc.height = 512;
+    wc.width = 512; wc.height = 512;
     const wg = wc.getContext('2d');
-    wg.fillStyle = '#5c3a26';
+    wg.fillStyle = '#4e3120';
     wg.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 32) {
-      wg.fillStyle = (y / 32) % 2 === 0 ? '#69432d' : '#573623';
+    for (let row = 0; row < 16; row++) {
+      const y = row * 32;
+      const shade = 68 + ((row * 17) % 18);
+      wg.fillStyle = `rgb(${shade + 18}, ${Math.floor(shade * 0.66)}, ${Math.floor(shade * 0.43)})`;
       wg.fillRect(0, y, 512, 30);
-      wg.fillStyle = 'rgba(25,12,5,0.38)';
+      // Subtle wood grain fibers
+      for (let f = 0; f < 18; f++) {
+        wg.fillStyle = f % 2 === 0 ? 'rgba(255,215,170,0.045)' : 'rgba(20,8,2,0.09)';
+        wg.fillRect(0, y + (f * 1.7), 512, 1.2);
+      }
+      // Staggered plank seam
+      const seamX = ((row % 3) * 170 + 60) % 512;
+      wg.fillStyle = 'rgba(18,8,3,0.45)';
       wg.fillRect(0, y + 30, 512, 2);
+      wg.fillRect(seamX, y, 2, 30);
     }
     this.woodTex = new THREE.CanvasTexture(wc);
-    this.woodTex.wrapS = THREE.RepeatWrapping;
-    this.woodTex.wrapT = THREE.RepeatWrapping;
+    this.woodTex.wrapS = this.woodTex.wrapT = THREE.RepeatWrapping;
     this.woodTex.repeat.set(4, 4);
     this.woodTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Knitted Festive Quilt Blanket Texture
-    const qc = document.createElement('canvas');
-    qc.width = 256;
-    qc.height = 256;
-    const qg = qc.getContext('2d');
-    qg.fillStyle = '#d9485b';
-    qg.fillRect(0, 0, 256, 256);
-    qg.strokeStyle = 'rgba(255, 240, 215, 0.45)';
-    qg.lineWidth = 6;
-    for (let i = -256; i < 512; i += 36) {
-      qg.beginPath(); qg.moveTo(i, 0); qg.lineTo(i + 256, 256); qg.stroke();
-      qg.beginPath(); qg.moveTo(i + 256, 0); qg.lineTo(i, 256); qg.stroke();
+    // 2. Nordic Vertical Walnut Slat Wall Texture
+    const slc = document.createElement('canvas');
+    slc.width = 256; slc.height = 256;
+    const slg = slc.getContext('2d');
+    slg.fillStyle = '#1b1412';
+    slg.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 16) {
+      const g = slg.createLinearGradient(x, 0, x + 12, 0);
+      g.addColorStop(0, '#593926');
+      g.addColorStop(0.5, '#734b33');
+      g.addColorStop(1, '#4a2e1e');
+      slg.fillStyle = g;
+      slg.fillRect(x, 0, 12, 256);
     }
-    qg.fillStyle = '#ffe8b8';
-    qg.fillRect(0, 0, 256, 22);
-    qg.fillRect(0, 234, 256, 22);
+    this.slatTex = new THREE.CanvasTexture(slc);
+    this.slatTex.wrapS = this.slatTex.wrapT = THREE.RepeatWrapping;
+    this.slatTex.repeat.set(4, 1);
+    this.slatTex.colorSpace = THREE.SRGBColorSpace;
+
+    // 3. Soft Woven Bouclé Carpet Texture
+    const rc = document.createElement('canvas');
+    rc.width = 512; rc.height = 512;
+    const rg = rc.getContext('2d');
+    rg.fillStyle = '#efe0cb';
+    rg.fillRect(0, 0, 512, 512);
+    for (let r = 24; r < 252; r += 10) {
+      rg.strokeStyle = r % 20 === 0 ? 'rgba(195,165,132,0.35)' : 'rgba(255,250,242,0.5)';
+      rg.lineWidth = 4;
+      rg.beginPath();
+      rg.arc(256, 256, r, 0, Math.PI * 2);
+      rg.stroke();
+    }
+    rg.strokeStyle = '#c8604f';
+    rg.lineWidth = 10;
+    rg.beginPath();
+    rg.arc(256, 256, 228, 0, Math.PI * 2);
+    rg.stroke();
+    this.rugTex = new THREE.CanvasTexture(rc);
+    this.rugTex.colorSpace = THREE.SRGBColorSpace;
+
+    // 4. Cozy Cable-Knit Festive Quilt Blanket Texture
+    const qc = document.createElement('canvas');
+    qc.width = 512; qc.height = 512;
+    const qg = qc.getContext('2d');
+    qg.fillStyle = '#c94356';
+    qg.fillRect(0, 0, 512, 512);
+    // Warm cream Scandinavian diamond & snowflake knit motif
+    qg.strokeStyle = 'rgba(255, 240, 218, 0.55)';
+    qg.lineWidth = 5;
+    for (let y = 0; y < 512; y += 64) {
+      for (let x = 0; x < 512; x += 64) {
+        qg.beginPath();
+        qg.moveTo(x + 32, y + 6);
+        qg.lineTo(x + 58, y + 32);
+        qg.lineTo(x + 32, y + 58);
+        qg.lineTo(x + 6, y + 32);
+        qg.closePath();
+        qg.stroke();
+        qg.fillStyle = 'rgba(255, 224, 152, 0.72)';
+        qg.beginPath();
+        qg.arc(x + 32, y + 32, 5, 0, Math.PI * 2);
+        qg.fill();
+      }
+    }
+    // Fluffy sherpa cream hem border
+    qg.fillStyle = '#fff3df';
+    qg.fillRect(0, 0, 512, 42);
+    qg.fillRect(0, 470, 512, 42);
     this.quiltTex = new THREE.CanvasTexture(qc);
     this.quiltTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Procedural High-Detail Blue Earth Texture
+    // 5. Soft Radial Glow Sprite
+    const gc = document.createElement('canvas');
+    gc.width = 128; gc.height = 128;
+    const gg = gc.getContext('2d');
+    const ggrad = gg.createRadialGradient(64, 64, 0, 64, 64, 62);
+    ggrad.addColorStop(0.0, 'rgba(255,255,255,1)');
+    ggrad.addColorStop(0.25, 'rgba(255,250,242,0.75)');
+    ggrad.addColorStop(0.6, 'rgba(255,235,215,0.2)');
+    ggrad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    gg.fillStyle = ggrad;
+    gg.fillRect(0, 0, 128, 128);
+    this.glowTex = new THREE.CanvasTexture(gc);
+
+    // 6. Procedural Earth, Clouds & Moon
+    this._buildPlanetTextures();
+
+    // 7. Holographic Console Display
+    const hc = document.createElement('canvas');
+    hc.width = 512; hc.height = 256;
+    const hg = hc.getContext('2d');
+    const hbg = hg.createLinearGradient(0, 0, 512, 256);
+    hbg.addColorStop(0, '#161b2e');
+    hbg.addColorStop(1, '#261a24');
+    hg.fillStyle = hbg;
+    hg.fillRect(0, 0, 512, 256);
+    hg.strokeStyle = '#ffbe66';
+    hg.lineWidth = 6;
+    hg.strokeRect(10, 10, 492, 236);
+    hg.fillStyle = '#ffd875';
+    hg.font = 'bold 32px Consolas, monospace';
+    hg.fillText('🎄 XMAS-ORBITER // CABIN 01', 28, 66);
+    hg.fillStyle = '#6cf7cf';
+    hg.font = '22px Consolas, monospace';
+    hg.fillText('> AMBIENT: WARM AMBER 22.4°C', 28, 120);
+    hg.fillText('> ORBIT: EARTH-MOON L1', 28, 158);
+    hg.fillStyle = '#ff92b4';
+    hg.fillText('> MERRY CHRISTMAS & VIBECODE ✨', 28, 204);
+    this.holoScreenTex = new THREE.CanvasTexture(hc);
+    this.holoScreenTex.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  _buildPlanetTextures() {
     const ec = document.createElement('canvas');
-    ec.width = 1024;
-    ec.height = 512;
+    ec.width = 1024; ec.height = 512;
     const eg = ec.getContext('2d');
     const sea = eg.createLinearGradient(0, 0, 0, 512);
-    sea.addColorStop(0, '#1c4d8c');
-    sea.addColorStop(0.5, '#0e3c78');
-    sea.addColorStop(1, '#1a4985');
+    sea.addColorStop(0, '#184b8c');
+    sea.addColorStop(0.5, '#0c356e');
+    sea.addColorStop(1, '#164682');
     eg.fillStyle = sea;
     eg.fillRect(0, 0, 1024, 512);
 
-    // Stylized Continents
-    const drawContinent = (blobs, col) => {
+    const drawCont = (blobs, col) => {
       eg.fillStyle = col;
       for (const [bx, by, rx, ry, rot] of blobs) {
-        eg.save();
-        eg.translate(bx, by);
-        eg.rotate(rot);
-        eg.beginPath();
-        eg.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-        eg.fill();
+        eg.save(); eg.translate(bx, by); eg.rotate(rot);
+        eg.beginPath(); eg.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); eg.fill();
         eg.restore();
       }
     };
-    drawContinent([
-      [210, 170, 95, 55, 0.3], [265, 245, 55, 42, -0.4], [295, 345, 52, 78, 0.25], // Americas
-      [530, 165, 80, 48, -0.1], [545, 290, 68, 86, 0.12],                           // Europe + Africa
-      [710, 175, 130, 68, 0.12], [790, 240, 72, 46, -0.25], [820, 355, 62, 42, 0.2] // Asia + Australia
-    ], '#2f8a67');
-    drawContinent([
-      [215, 165, 65, 32, 0.3], [545, 270, 42, 44, 0.1], [720, 170, 88, 42, 0.12]
-    ], '#4da872');
-    // Polar snow caps
+    drawCont([
+      [210, 170, 95, 55, 0.3], [265, 245, 55, 42, -0.4], [295, 345, 52, 78, 0.25],
+      [530, 165, 80, 48, -0.1], [545, 290, 68, 86, 0.12],
+      [710, 175, 130, 68, 0.12], [790, 240, 72, 46, -0.25], [820, 355, 62, 42, 0.2]
+    ], '#2c8462');
+    drawCont([
+      [215, 165, 62, 30, 0.3], [545, 270, 42, 44, 0.1], [720, 170, 84, 40, 0.12]
+    ], '#4ca874');
     eg.fillStyle = '#e8f4ff';
     eg.fillRect(0, 0, 1024, 34);
     eg.fillRect(0, 476, 1024, 36);
-    // Warm city lights clusters on night side accents
-    eg.fillStyle = 'rgba(255, 224, 130, 0.55)';
-    for (let i = 0; i < 90; i++) {
+    eg.fillStyle = 'rgba(255, 224, 130, 0.6)';
+    for (let i = 0; i < 110; i++) {
       eg.beginPath();
       eg.arc(480 + Math.random() * 340, 125 + Math.random() * 140, 1.8, 0, Math.PI * 2);
       eg.fill();
@@ -262,16 +362,13 @@ export class ChristmasScene3D {
     this.earthTex = new THREE.CanvasTexture(ec);
     this.earthTex.colorSpace = THREE.SRGBColorSpace;
 
-    // Earth Swirling Cloud Layer Texture
     const clc = document.createElement('canvas');
-    clc.width = 1024;
-    clc.height = 512;
+    clc.width = 1024; clc.height = 512;
     const clg = clc.getContext('2d');
-    clg.clearRect(0, 0, 1024, 512);
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 180; i++) {
       const cx = Math.random() * 1024;
-      const cy = 40 + Math.random() * 432;
-      const rx = 25 + Math.random() * 85;
+      const cy = 38 + Math.random() * 436;
+      const rx = 26 + Math.random() * 90;
       const ry = 8 + Math.random() * 24;
       const grad = clg.createRadialGradient(cx, cy, 2, cx, cy, rx);
       grad.addColorStop(0, 'rgba(255,255,255,0.52)');
@@ -283,99 +380,73 @@ export class ChristmasScene3D {
     }
     this.cloudTex = new THREE.CanvasTexture(clc);
 
-    // Cratered Moon Texture
     const mc = document.createElement('canvas');
-    mc.width = 512;
-    mc.height = 256;
+    mc.width = 512; mc.height = 256;
     const mg = mc.getContext('2d');
-    mg.fillStyle = '#d9dce6';
+    mg.fillStyle = '#dadde8';
     mg.fillRect(0, 0, 512, 256);
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 72; i++) {
       const mx = Math.random() * 512;
       const my = Math.random() * 256;
-      const mr = 5 + Math.random() * 24;
-      mg.fillStyle = 'rgba(130, 138, 158, 0.36)';
-      mg.beginPath();
-      mg.arc(mx, my, mr, 0, Math.PI * 2);
-      mg.fill();
-      mg.strokeStyle = 'rgba(248, 250, 255, 0.45)';
-      mg.lineWidth = 1.5;
-      mg.stroke();
+      const mr = 5 + Math.random() * 22;
+      mg.fillStyle = 'rgba(130, 138, 158, 0.34)';
+      mg.beginPath(); mg.arc(mx, my, mr, 0, Math.PI * 2); mg.fill();
+      mg.strokeStyle = 'rgba(248, 250, 255, 0.42)';
+      mg.lineWidth = 1.4; mg.stroke();
     }
     this.moonTex = new THREE.CanvasTexture(mc);
     this.moonTex.colorSpace = THREE.SRGBColorSpace;
-
-    // Desk Holographic Screen Texture
-    const hc = document.createElement('canvas');
-    hc.width = 512;
-    hc.height = 256;
-    const hg = hc.getContext('2d');
-    hg.fillStyle = '#12182b';
-    hg.fillRect(0, 0, 512, 256);
-    hg.strokeStyle = '#ffbe66';
-    hg.lineWidth = 6;
-    hg.strokeRect(10, 10, 492, 236);
-    hg.fillStyle = '#ffd166';
-    hg.font = 'bold 34px Consolas, monospace';
-    hg.fillText('🎄 XMAS-ORBITER // 2026', 34, 68);
-    hg.fillStyle = '#6cf7cf';
-    hg.font = '24px Consolas, monospace';
-    hg.fillText('> CABIN TEMP: 22.5°C AMBER', 34, 122);
-    hg.fillText('> EARTH DIST: 384 KM', 34, 162);
-    hg.fillStyle = '#ff85a8';
-    hg.fillText('> STATUS: MERRY VIBECODE ✨', 34, 206);
-    this.holoScreenTex = new THREE.CanvasTexture(hc);
-    this.holoScreenTex.colorSpace = THREE.SRGBColorSpace;
   }
 
   _initLights() {
     const p = this.presets.amber;
-    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, 0.92);
+    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, 0.72);
     this.scene.add(this.hemiLight);
 
-    // Warm Amber Main Cabin Ceiling Glow
-    this.cabinMainLight = new THREE.PointLight(0xffb866, 4.4, 22, 1.25);
-    this.cabinMainLight.position.set(0, 3.45, 0.3);
+    // Warm Amber Overhead Soft Key Light
+    this.cabinMainLight = new THREE.PointLight(0xffb866, 3.6, 20, 1.35);
+    this.cabinMainLight.position.set(0, 3.35, 0.35);
     this.cabinMainLight.castShadow = true;
-    this.cabinMainLight.shadow.mapSize.set(1024, 1024);
-    this.cabinMainLight.shadow.bias = -0.0006;
+    this.cabinMainLight.shadow.mapSize.set(2048, 2048);
+    this.cabinMainLight.shadow.bias = -0.0005;
     this.scene.add(this.cabinMainLight);
 
-    // Warm Tree Golden Accent Light
-    this.treeLight = new THREE.PointLight(0xffcb66, 2.8, 12, 1.4);
-    this.treeLight.position.set(2.5, 2.2, -2.5);
+    // Tree Golden Accent
+    this.treeLight = new THREE.PointLight(0xffc966, 2.5, 11, 1.4);
+    this.treeLight.position.set(2.55, 2.1, -2.6);
     this.scene.add(this.treeLight);
 
-    // Cozy Bedside Amber Reading Lamp Light
-    this.bedLight = new THREE.PointLight(0xff9c4a, 2.2, 9, 1.5);
-    this.bedLight.position.set(-3.4, 2.1, -0.8);
+    // Bedside Warm Amber Lamp
+    this.bedLight = new THREE.PointLight(0xff9b4a, 2.4, 9, 1.5);
+    this.bedLight.position.set(-3.3, 1.9, -0.8);
     this.scene.add(this.bedLight);
 
-    // Crisp Sunlight illuminating Earth, Moon & Spaceship Hull in Deep Space
-    this.sunLight = new THREE.DirectionalLight(0xfff4e0, 2.3);
+    // Desk Pleated Lamp Warm Pool
+    this.deskLampLight = new THREE.PointLight(0xffb966, 2.2, 8, 1.6);
+    this.deskLampLight.position.set(3.85, 1.68, 2.42);
+    this.scene.add(this.deskLampLight);
+
+    // Deep Space Crisp Sunlight for Earth & Moon
+    this.sunLight = new THREE.DirectionalLight(0xfff4e2, 2.2);
     this.sunLight.position.set(45, 28, 30);
     this.scene.add(this.sunLight);
   }
 
   _buildDeepSpaceAndPlanets() {
-    // 360° Deep Space Starfield
-    const count = 2400;
+    // 2600 Deep-Space Stars
+    const count = 2600;
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const tc = new THREE.Color();
     for (let i = 0; i < count; i++) {
-      const u = Math.random();
-      const v = Math.random();
-      const theta = u * Math.PI * 2;
-      const phi = Math.acos(2 * v - 1);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
       const r = 95 + Math.random() * 140;
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-      tc.setHSL(0.08 + Math.random() * 0.58, 0.35, 0.78 + Math.random() * 0.22);
-      col[i * 3] = tc.r;
-      col[i * 3 + 1] = tc.g;
-      col[i * 3 + 2] = tc.b;
+      tc.setHSL(0.08 + Math.random() * 0.58, 0.32, 0.78 + Math.random() * 0.22);
+      col[i * 3] = tc.r; col[i * 3 + 1] = tc.g; col[i * 3 + 2] = tc.b;
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -383,410 +454,428 @@ export class ChristmasScene3D {
     this.starField = new THREE.Points(
       starGeo,
       new THREE.PointsMaterial({
-        size: 1.55,
-        map: this.splatTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+        size: 1.5, map: this.glowTex, vertexColors: true, transparent: true, opacity: 0.92,
+        blending: THREE.AdditiveBlending, depthWrite: false
       })
     );
     this.scene.add(this.starField);
 
-    // Soft Colorful Deep Space Nebula Clouds
-    const nebSpots = [
-      { pos: [-45, 28, -95], col: 0x3b6eff, sc: 68 },
-      { pos: [48, -18, -88], col: 0xff5ca8, sc: 58 },
-      { pos: [0, 42, -110], col: 0x5ef2c0, sc: 62 }
-    ];
-    for (const n of nebSpots) {
+    // Soft Nebula Glow Clouds
+    [
+      { pos: [-45, 26, -98], col: 0x3b6eff, sc: 74 },
+      { pos: [48, -16, -92], col: 0xff5ea8, sc: 64 },
+      { pos: [4, 42, -112], col: 0x5ef2c0, sc: 66 }
+    ].forEach((n) => {
       const sp = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.splatTex,
-          color: n.col,
-          transparent: true,
-          opacity: 0.14,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        })
+        new THREE.SpriteMaterial({ map: this.glowTex, color: n.col, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       sp.position.set(...n.pos);
       sp.scale.set(n.sc, n.sc, 1);
       this.scene.add(sp);
-    }
+    });
 
-    // 🌍 Magnificent Rotating 3D Earth right outside the panoramic viewport!
+    // Earth with Clouds + Rayleigh Fresnel Glow
     this.earthGroup = new THREE.Group();
-    this.earthGroup.position.set(-11, 3.2, -36);
-
+    this.earthGroup.position.set(-10.5, 3.0, -36);
     this.earthMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(12.2, 48, 36),
-      new THREE.MeshStandardMaterial({
-        map: this.earthTex,
-        roughness: 0.58,
-        metalness: 0.12
-      })
+      new THREE.SphereGeometry(12.2, 56, 40),
+      new THREE.MeshStandardMaterial({ map: this.earthTex, roughness: 0.55, metalness: 0.1 })
     );
-    this.earthMesh.rotation.z = 0.28;
+    this.earthMesh.rotation.z = 0.26;
     this.earthGroup.add(this.earthMesh);
 
     this.earthClouds = new THREE.Mesh(
-      new THREE.SphereGeometry(12.42, 42, 32),
-      new THREE.MeshStandardMaterial({
-        map: this.cloudTex,
-        transparent: true,
-        opacity: 0.85,
-        depthWrite: false,
-        roughness: 0.9
-      })
+      new THREE.SphereGeometry(12.42, 48, 36),
+      new THREE.MeshStandardMaterial({ map: this.cloudTex, transparent: true, opacity: 0.85, depthWrite: false, roughness: 0.9 })
     );
     this.earthGroup.add(this.earthClouds);
 
-    // Atmospheric Blue Fresnel Glow Rim Shader
     const atmoMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
+      side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       vertexShader: `
-        varying vec3 vNormal;
-        varying vec3 vViewDir;
+        varying vec3 vN; varying vec3 vV;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vNormal = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mv.xyz);
+          vN = normalize(normalMatrix * normal);
+          vV = normalize(-mv.xyz);
           gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: `
-        varying vec3 vNormal;
-        varying vec3 vViewDir;
+        varying vec3 vN; varying vec3 vV;
         void main() {
-          float rim = pow(clamp(0.72 - dot(vNormal, vViewDir), 0.0, 1.0), 2.6);
-          gl_FragColor = vec4(0.32, 0.74, 1.0, rim * 0.95);
+          float rim = pow(clamp(0.72 - dot(vN, vV), 0.0, 1.0), 2.5);
+          gl_FragColor = vec4(0.32, 0.76, 1.0, rim * 0.95);
         }
       `
     });
-    this.earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(13.3, 40, 32), atmoMat));
+    this.earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(13.4, 42, 32), atmoMat));
     this.scene.add(this.earthGroup);
 
-    // 🌕 Cratered 3D Moon gently orbiting beside Earth!
+    // Moon
     this.moonPivot = new THREE.Group();
     this.moonPivot.position.copy(this.earthGroup.position);
     this.moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 32, 24),
+      new THREE.SphereGeometry(3.2, 36, 26),
       new THREE.MeshStandardMaterial({ map: this.moonTex, roughness: 0.88 })
     );
-    this.moonMesh.position.set(24, 7.5, 4.5);
+    this.moonMesh.position.set(23.5, 7.2, 4.5);
     this.moonMesh.userData = { interactive: 'moon', label: '🌕 点击月球召唤太空圣诞老人' };
     this.moonPivot.add(this.moonMesh);
-
-    const moonHalo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.splatTex,
-        color: 0xe6eeff,
-        transparent: true,
-        opacity: 0.35,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      })
-    );
-    moonHalo.scale.set(12, 12, 1);
-    this.moonMesh.add(moonHalo);
     this.scene.add(this.moonPivot);
   }
 
-  _buildSpaceshipCabin() {
+  _roundedRectShape(w, h, r) {
+    const s = new THREE.Shape();
+    const x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.quadraticCurveTo(x + w, y, x + w, y + r);
+    s.lineTo(x + w, y + h - r);
+    s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h);
+    s.quadraticCurveTo(x, y + h, x, y + h - r);
+    s.lineTo(x, y + r);
+    s.quadraticCurveTo(x, y, x + r, y);
+    return s;
+  }
+
+  _buildCurvedSpaceshipCabin() {
     this.cabinGroup = new THREE.Group();
     this.scene.add(this.cabinGroup);
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b2c26, roughness: 0.68, metalness: 0.16 });
-    const creamPanelMat = new THREE.MeshStandardMaterial({ color: 0xd9c3aa, roughness: 0.62, metalness: 0.08 });
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd8, roughness: 0.35, metalness: 0.45 });
-    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x262936, roughness: 0.42, metalness: 0.62 });
-    this.amberStripMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+    const champagneMetal = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.34, metalness: 0.68 });
+    const brushedBrass = new THREE.MeshStandardMaterial({ color: 0xd9a86c, roughness: 0.28, metalness: 0.82 });
+    const creamLiner = new THREE.MeshStandardMaterial({ color: 0xe6d6c3, roughness: 0.68, metalness: 0.05 });
+    const slatMat = new THREE.MeshStandardMaterial({ map: this.slatTex, bumpMap: this.slatTex, bumpScale: 0.03, roughness: 0.62 });
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0xede6df, roughness: 0.32, metalness: 0.45 });
+    this.amberStripMat = new THREE.MeshStandardMaterial({
+      color: 0xffc878,
+      emissive: 0xffa63b,
+      emissiveIntensity: 2.1,
+      roughness: 0.2
+    });
 
-    // 1. Warm Wood Floor + Plush Round Cream Rug
+    // 1. Polished Walnut Wood Floor + Soft Woven Round Carpet
     const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(10.6, 0.32, 11.0),
-      new THREE.MeshStandardMaterial({ map: this.woodTex, roughness: 0.72 })
+      new RoundedBoxGeometry(10.4, 0.32, 10.8, 3, 0.05),
+      new THREE.MeshStandardMaterial({ map: this.woodTex, bumpMap: this.woodTex, bumpScale: 0.015, roughness: 0.46, metalness: 0.06 })
     );
     floor.position.set(0, -0.16, 0);
     floor.receiveShadow = true;
     this.cabinGroup.add(floor);
 
     const rug = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.05, 3.12, 0.05, 42),
-      new THREE.MeshStandardMaterial({ color: 0xf4e4cf, roughness: 0.92 })
+      new THREE.CylinderGeometry(3.05, 3.12, 0.045, 56),
+      new THREE.MeshStandardMaterial({ map: this.rugTex, bumpMap: this.rugTex, bumpScale: 0.02, roughness: 0.92 })
     );
-    rug.position.set(0.15, 0.025, -0.35);
+    rug.position.set(0.1, 0.022, -0.35);
     rug.receiveShadow = true;
     this.cabinGroup.add(rug);
 
-    const rugBorder = new THREE.Mesh(
-      new THREE.TorusGeometry(2.96, 0.05, 8, 48),
-      new THREE.MeshStandardMaterial({ color: 0xd96b52, roughness: 0.85 })
+    // 2. Smooth Vaulted Curved Spaceship Shell (Inner Cream Ceiling Vault + Slatted Wood Lower Walls)
+    const innerVault = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.35, 5.35, 10.8, 44, 1, true, -Math.PI * 0.52, Math.PI * 1.04),
+      creamLiner
     );
-    rugBorder.rotation.x = Math.PI / 2;
-    rugBorder.position.set(0.15, 0.05, -0.35);
-    this.cabinGroup.add(rugBorder);
+    innerVault.rotation.x = Math.PI / 2;
+    innerVault.scale.set(1.0, 1.0, 0.82); // sleek wide elliptical cabin profile!
+    innerVault.position.set(0, 0.45, 0);
+    innerVault.material.side = THREE.BackSide;
+    innerVault.receiveShadow = true;
+    this.cabinGroup.add(innerVault);
 
-    // 2. Curved Side Walls & Ceiling + Structural Warm-Amber Ribs
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.3, 11.0), wallMat);
-    leftWall.position.set(-5.25, 2.15, 0);
-    leftWall.receiveShadow = true;
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.3, 11.0), wallMat);
-    rightWall.position.set(5.25, 2.15, 0);
-    rightWall.receiveShadow = true;
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 4.3, 0.32), creamPanelMat);
-    backWall.position.set(0, 2.15, 5.45);
-    backWall.receiveShadow = true;
-    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.32, 11.0), wallMat);
-    ceiling.position.set(0, 4.25, 0);
-    this.cabinGroup.add(leftWall, rightWall, backWall, ceiling);
-
-    // Warm Cream Interior Acoustic Wall Panels + Amber LED Light Strips
-    [-4.2, -1.6, 1.4, 4.0].forEach((zPos) => {
-      // Overhead arched structural rib
-      const ribTop = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.24, 0.34), darkMetalMat);
-      ribTop.position.set(0, 4.04, zPos);
-      const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.1, 0.34), darkMetalMat);
-      ribL.position.set(-4.98, 2.05, zPos);
-      const ribR = ribL.clone();
-      ribR.position.x = 4.98;
-      // Glowing Amber Strip tucked inside each rib!
-      const stripTop = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.055, 0.08), this.amberStripMat);
-      stripTop.position.set(0, 3.9, zPos);
-      this.cabinGroup.add(ribTop, ribL, ribR, stripTop);
-    });
-
-    // Warm glowing floor baseboard strips
+    // Walnut Vertical Slat Lower Side Panels (Left & Right)
     [-5.02, 5.02].forEach((xSide) => {
-      const baseStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 10.2), this.amberStripMat);
-      baseStrip.position.set(xSide, 0.08, 0);
-      this.cabinGroup.add(baseStrip);
+      const panel = new THREE.Mesh(new RoundedBoxGeometry(0.18, 2.05, 10.4, 2, 0.04), slatMat);
+      panel.position.set(xSide, 1.02, 0);
+      panel.receiveShadow = true;
+      this.cabinGroup.add(panel);
+
+      // Brushed Brass Trim Molding + Indirect Amber Cove Light Strip
+      const molding = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.07, 10.4, 2, 0.02), brushedBrass);
+      molding.position.set(xSide - Math.sign(xSide) * 0.04, 2.08, 0);
+      const cove = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 10.0), this.amberStripMat);
+      cove.position.set(xSide - Math.sign(xSide) * 0.14, 2.13, 0);
+      const floorStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 10.0), this.amberStripMat);
+      floorStrip.position.set(xSide - Math.sign(xSide) * 0.14, 0.06, 0);
+      this.cabinGroup.add(molding, cove, floorStrip);
     });
 
-    // Back Wall Cozy Airlock Hatch & Festive Christmas Wreath
-    const hatch = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.2, 24), darkMetalMat);
-    hatch.rotation.x = Math.PI / 2;
-    hatch.position.set(0, 2.0, 5.25);
-    const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 10, 32), this.amberStripMat);
-    hatchRing.position.set(0, 2.0, 5.22);
+    // Sculpted Curved Arched Structural Ribs (Smooth Elliptical Torus Arches!)
+    [-4.1, -1.5, 1.4, 4.0].forEach((zPos) => {
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(5.12, 0.15, 12, 48, Math.PI),
+        champagneMetal
+      );
+      arch.scale.set(1.0, 0.81, 1.0);
+      arch.position.set(0, 0.22, zPos);
+      this.cabinGroup.add(arch);
+
+      // Soft recessed warm-amber light arch tucked under each rib!
+      const glowArch = new THREE.Mesh(
+        new THREE.TorusGeometry(4.95, 0.032, 8, 48, Math.PI * 0.72),
+        this.amberStripMat
+      );
+      glowArch.scale.set(1.0, 0.81, 1.0);
+      glowArch.rotation.z = Math.PI * 0.14;
+      glowArch.position.set(0, 0.22, zPos);
+      this.cabinGroup.add(glowArch);
+    });
+
+    // Back Bulkhead Wall with Recessed Cozy Round Airlock & Lush Wreath
+    const backWall = new THREE.Mesh(new RoundedBoxGeometry(10.6, 4.6, 0.35, 3, 0.06), creamLiner);
+    backWall.position.set(0, 2.2, 5.42);
+    backWall.receiveShadow = true;
+    const hatchFrame = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.14, 14, 40), champagneMetal);
+    hatchFrame.position.set(0, 1.95, 5.22);
+    const hatchDoor = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.14, 36), slatMat);
+    hatchDoor.rotation.x = Math.PI / 2;
+    hatchDoor.position.set(0, 1.95, 5.24);
+    const hatchLight = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.03, 8, 36), this.amberStripMat);
+    hatchLight.position.set(0, 1.95, 5.14);
     const wreath = new THREE.Mesh(
-      new THREE.TorusGeometry(0.55, 0.14, 10, 24),
-      new THREE.MeshStandardMaterial({ color: 0x25855a, roughness: 0.65 })
+      new THREE.TorusGeometry(0.48, 0.13, 12, 28),
+      new THREE.MeshStandardMaterial({ color: 0x1e6b4c, roughness: 0.7 })
     );
-    wreath.position.set(0, 2.2, 5.14);
-    const wreathBow = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 10, 10),
-      new THREE.MeshStandardMaterial({ color: 0xff5470, roughness: 0.35 })
+    wreath.position.set(0, 2.15, 5.06);
+    const wBow = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), new THREE.MeshStandardMaterial({ color: 0xe64860, roughness: 0.3 }));
+    wBow.position.set(0, 1.68, 5.04);
+    this.cabinGroup.add(backWall, hatchFrame, hatchDoor, hatchLight, wreath, wBow);
+
+    // 3. Sleek Rounded-Corner Panoramic Space Viewport (Extruded Beveled Frame!)
+    const outerFrame = this._roundedRectShape(11.0, 5.2, 1.4);
+    const windowHole = this._roundedRectShape(8.1, 3.05, 0.72);
+    outerFrame.holes.push(windowHole);
+    const vpGeo = new THREE.ExtrudeGeometry(outerFrame, {
+      depth: 0.42,
+      bevelEnabled: true,
+      bevelThickness: 0.09,
+      bevelSize: 0.08,
+      bevelSegments: 4
+    });
+    vpGeo.center();
+    const vpFrame = new THREE.Mesh(vpGeo, champagneMetal);
+    vpFrame.position.set(0, 2.08, -5.42);
+    this.cabinGroup.add(vpFrame);
+
+    // Glowing Brushed-Brass Inner Viewport Rim
+    const brassRim = new THREE.Mesh(
+      new THREE.ExtrudeGeometry((() => {
+        const o = this._roundedRectShape(8.26, 3.21, 0.78);
+        o.holes.push(this._roundedRectShape(8.08, 3.03, 0.71));
+        return o;
+      })(), { depth: 0.16, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 3 }),
+      brushedBrass
     );
-    wreathBow.position.set(0, 1.66, 5.1);
-    this.cabinGroup.add(hatch, hatchRing, wreath, wreathBow);
+    brassRim.geometry.center();
+    brassRim.position.set(0, 2.08, -5.24);
+    this.cabinGroup.add(brassRim);
 
-    // 3. Front Wall (Z = -5.4) — Giant Panoramic Space Viewport (Walk-Through Forcefield!)
-    // Frame top, bottom, left, right leaving a HUGE 8.4m x 3.2m crystal-clear opening!
-    const vpBottom = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.5, 0.42), darkMetalMat);
-    vpBottom.position.set(0, 0.25, -5.4);
-    const vpTop = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.65, 0.42), darkMetalMat);
-    vpTop.position.set(0, 3.92, -5.4);
-    const vpLeft = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.3, 0.42), darkMetalMat);
-    vpLeft.position.set(-4.75, 2.15, -5.4);
-    const vpRight = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.3, 0.42), darkMetalMat);
-    vpRight.position.set(4.75, 2.15, -5.4);
-    this.cabinGroup.add(vpBottom, vpTop, vpLeft, vpRight);
-
-    // Glowing Viewport Energy-Shield Rim & Ultra-Subtle Shimmering Membrane
-    const shieldRimMat = new THREE.MeshBasicMaterial({ color: 0x70dcff });
-    const rimBot = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.06, 0.08), shieldRimMat);
-    rimBot.position.set(0, 0.52, -5.36);
-    const rimTop = rimBot.clone();
-    rimTop.position.y = 3.58;
-    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.12, 0.08), shieldRimMat);
-    rimL.position.set(-4.2, 2.05, -5.36);
-    const rimR = rimL.clone();
-    rimR.position.x = 4.2;
-    this.cabinGroup.add(rimBot, rimTop, rimL, rimR);
-
+    // Subtle Energy-Field Membrane (Click or Walk straight through!)
     this.viewportMembrane = new THREE.Mesh(
-      new THREE.PlaneGeometry(8.35, 3.05),
+      new THREE.PlaneGeometry(8.0, 2.98),
       new THREE.MeshBasicMaterial({
-        color: 0x78dcff,
-        transparent: true,
-        opacity: 0.055,
-        side: THREE.DoubleSide,
-        depthWrite: false
+        color: 0x7ae2ff, transparent: true, opacity: 0.04, side: THREE.DoubleSide, depthWrite: false
       })
     );
-    this.viewportMembrane.position.set(0, 2.05, -5.4);
-    this.viewportMembrane.userData = { interactive: 'viewport', label: '🚀 直接走过去或点击穿过舷窗飞向地球！' };
+    this.viewportMembrane.position.set(0, 2.08, -5.4);
+    this.viewportMembrane.userData = { interactive: 'viewport', label: '🚀 直接走过或点击穿过舷窗，飞向地球与月球！' };
     this.cabinGroup.add(this.viewportMembrane);
 
-    // 4. Exterior Spacecraft Shell & Glowing Ion Thrusters (so looking back from space looks awesome!)
-    const hullRing = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.5, 11.4, 16, 1, true), hullMat);
-    hullRing.rotation.x = Math.PI / 2;
-    hullRing.position.set(0, 2.1, 0.1);
-    this.cabinGroup.add(hullRing);
+    // 4. Exterior Spaceship Hull & Ion Engines (visible when flying outside!)
+    const outerHull = new THREE.Mesh(new THREE.CylinderGeometry(5.85, 6.1, 11.4, 36, 1, true), hullMat);
+    outerHull.rotation.x = Math.PI / 2;
+    outerHull.scale.set(1.0, 1.0, 0.85);
+    outerHull.position.set(0, 1.55, 0.1);
+    this.cabinGroup.add(outerHull);
 
-    const hullGoldBand = new THREE.Mesh(new THREE.TorusGeometry(6.48, 0.16, 10, 32), new THREE.MeshStandardMaterial({ color: 0xffc864, metalness: 0.7, roughness: 0.25 }));
-    hullGoldBand.position.set(0, 2.1, -5.3);
-    this.cabinGroup.add(hullGoldBand);
+    const hullAccent = new THREE.Mesh(new THREE.TorusGeometry(5.88, 0.14, 12, 48), brushedBrass);
+    hullAccent.scale.set(1.0, 0.85, 1.0);
+    hullAccent.position.set(0, 1.55, -5.28);
+    this.cabinGroup.add(hullAccent);
 
-    // Rear Glowing Cyan Ion Engines
-    [[-3.2, 2.1], [3.2, 2.1], [0, 4.6]].forEach(([ex, ey]) => {
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.15, 1.4, 16), darkMetalMat);
-      nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.set(ex, ey, 6.2);
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(0.95, 16), new THREE.MeshBasicMaterial({ color: 0x4ae8ff }));
-      glow.position.set(ex, ey, 6.92);
+    [[-3.0, 1.8], [3.0, 1.8], [0, 4.1]].forEach(([ex, ey]) => {
+      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.1, 1.35, 20), champagneMetal);
+      noz.rotation.x = Math.PI / 2;
+      noz.position.set(ex, ey, 6.2);
+      const core = new THREE.Mesh(new THREE.CircleGeometry(0.9, 20), new THREE.MeshBasicMaterial({ color: 0x62efff }));
+      core.position.set(ex, ey, 6.9);
       const plume = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: this.splatTex, color: 0x4ae8ff, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.SpriteMaterial({ map: this.glowTex, color: 0x4ae8ff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
       );
-      plume.position.set(ex, ey, 7.6);
-      plume.scale.set(4.5, 4.5, 1);
-      this.cabinGroup.add(nozzle, glow, plume);
+      plume.position.set(ex, ey, 7.65);
+      plume.scale.set(4.8, 4.8, 1);
+      this.cabinGroup.add(noz, core, plume);
     });
 
-    // Zero-G Status Halo Ring on Ceiling
-    this.zeroGRingMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
-    const ceilingRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.05, 8, 40), this.zeroGRingMat);
-    ceilingRing.rotation.x = Math.PI / 2;
-    ceilingRing.position.set(0, 4.02, -0.35);
-    this.cabinGroup.add(ceilingRing);
+    // Ceiling Zero-G Indicator Halo
+    this.zeroGRingMat = new THREE.MeshStandardMaterial({
+      color: 0xffd27d, emissive: 0xffaa3b, emissiveIntensity: 1.8, roughness: 0.2
+    });
+    const cRing = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.04, 10, 48), this.zeroGRingMat);
+    cRing.rotation.x = Math.PI / 2;
+    cRing.position.set(0, 3.88, -0.35);
+    this.cabinGroup.add(cRing);
   }
 
-  _addCuteFace(parent, eyeY, eyeZ, eyeSpread, eyeR, cheekSpread, cheekY) {
-    const blackMat = new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.15 });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const blushMat = new THREE.MeshBasicMaterial({ color: 0xff85a8, transparent: true, opacity: 0.8 });
-    [-eyeSpread, eyeSpread].forEach((ex) => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 10, 10), blackMat);
-      eye.position.set(ex, eyeY, eyeZ);
-      parent.add(eye);
-      const gl = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 0.36, 8, 8), whiteMat);
-      gl.position.set(ex + eyeR * 0.28, eyeY + eyeR * 0.3, eyeZ + eyeR * 0.78);
-      parent.add(gl);
-    });
-    [-cheekSpread, cheekSpread].forEach((cx) => {
-      const ch = new THREE.Mesh(new THREE.SphereGeometry(eyeR * 1.15, 8, 8), blushMat);
-      ch.scale.set(1.3, 0.75, 0.45);
-      ch.position.set(cx, cheekY, eyeZ - 0.01);
-      parent.add(ch);
-    });
-  }
-
-  _buildCuteChristmasTree() {
+  _buildHighCraftChristmasTree() {
     this.treePivot = new THREE.Group();
-    this.treePivot.position.set(2.9, 0.0, -3.15);
+    this.treePivot.position.set(2.92, 0.0, -3.05);
     this.scene.add(this.treePivot);
 
-    const tag = { interactive: 'tree', label: '🎄 点击摇晃圣诞树，叮咚掉金铃铛！' };
+    const tag = { interactive: 'tree', label: '🎄 点击摇晃圣诞树，掉落金色铃铛！' };
 
-    // Cozy Planter Pot + Trunk
+    // Ceramic Planter Pot with Brushed Brass Rim
     const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.48, 0.38, 0.48, 16),
-      new THREE.MeshStandardMaterial({ color: 0xd95b5b, roughness: 0.5 })
+      new THREE.CylinderGeometry(0.46, 0.36, 0.46, 28),
+      new THREE.MeshStandardMaterial({ color: 0xb83b4a, roughness: 0.26, metalness: 0.08 })
     );
-    pot.position.y = 0.24;
+    pot.position.y = 0.23;
     pot.castShadow = true;
-    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.06, 8, 20), new THREE.MeshStandardMaterial({ color: 0xffe082, metalness: 0.5, roughness: 0.3 }));
-    potRim.rotation.x = Math.PI / 2;
-    potRim.position.y = 0.48;
-    this.treePivot.add(pot, potRim);
+    const potBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.455, 0.045, 10, 28),
+      new THREE.MeshStandardMaterial({ color: 0xe6b86e, metalness: 0.85, roughness: 0.2 })
+    );
+    potBand.rotation.x = Math.PI / 2;
+    potBand.position.y = 0.44;
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.19, 0.55, 14),
+      new THREE.MeshStandardMaterial({ color: 0x52311f, roughness: 0.88 })
+    );
+    trunk.position.y = 0.62;
+    this.treePivot.add(pot, potBand, trunk);
 
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x1e7d5a, roughness: 0.66 });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xfffaf5, roughness: 0.55 });
+    // 8 Finely Sculpted Fluted Evergreen Fir Tiers (elegant ruffled pine boughs!)
+    const firMat = new THREE.MeshStandardMaterial({ color: 0x16593f, roughness: 0.72, metalness: 0.04 });
+    const snowTipMat = new THREE.MeshStandardMaterial({ color: 0xf7f4ef, roughness: 0.62 });
 
-    // Core + 5 Chubby Cloud-Puff Tiers (scaled perfectly for 4.2m cabin ceiling!)
-    const core = new THREE.Mesh(new THREE.ConeGeometry(1.18, 2.7, 14), pineMat);
-    core.position.y = 1.85;
-    this.treePivot.add(core);
+    const tierCount = 8;
+    for (let t = 0; t < tierCount; t++) {
+      const k = t / (tierCount - 1);
+      const radius = 1.24 * (1 - k * 0.78) + 0.12;
+      const height = 0.66 - k * 0.14;
+      const y = 0.96 + k * 2.15;
 
-    const tiers = [
-      { y: 0.92, ringR: 0.85, puffR: 0.48, count: 9 },
-      { y: 1.48, ringR: 0.68, puffR: 0.42, count: 8 },
-      { y: 2.0,  ringR: 0.50, puffR: 0.36, count: 7 },
-      { y: 2.48, ringR: 0.30, puffR: 0.30, count: 6 },
-      { y: 2.92, ringR: 0.0,  puffR: 0.34, count: 1 }
-    ];
-    tiers.forEach((tier, tIdx) => {
-      for (let i = 0; i < tier.count; i++) {
-        const a = (i / tier.count) * Math.PI * 2 + tIdx * 0.45;
-        const px = Math.cos(a) * tier.ringR;
-        const pz = Math.sin(a) * tier.ringR;
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(tier.puffR, 12, 10), pineMat);
-        puff.scale.set(1.06, 0.78, 1.06);
-        puff.position.set(px, tier.y, pz);
-        puff.castShadow = true;
-        this.treePivot.add(puff);
-
-        const frost = new THREE.Mesh(
-          new THREE.SphereGeometry(tier.puffR * 0.76, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.46),
-          snowMat
-        );
-        frost.position.set(px, tier.y + tier.puffR * 0.14, pz);
-        this.treePivot.add(frost);
+      const geo = new THREE.ConeGeometry(radius, height, 36, 4, false);
+      const pos = geo.attributes.position;
+      const lobes = 10 + (t % 3);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        const r = Math.hypot(vx, vz);
+        if (r > 0.02) {
+          const ang = Math.atan2(vz, vx);
+          const normH = (vy + height * 0.5) / height; // 0 bottom -> 1 tip
+          const ruffle = 1 + (1 - normH) * Math.sin(ang * lobes + t * 1.3) * 0.13;
+          const droop = -Math.pow(1 - normH, 1.8) * (0.09 + Math.cos(ang * lobes + t * 1.3) * 0.04);
+          pos.setXYZ(i, vx * ruffle, vy + droop, vz * ruffle);
+        }
       }
-    });
+      geo.computeVertexNormals();
 
-    // Spiral Warm Glowing Fairy Bulbs
-    const palette = this.lightPalettes[this.state.lightMode];
-    const bulbGeo = new THREE.SphereGeometry(0.048, 8, 8);
-    for (let i = 0; i < 64; i++) {
-      const t = i / 63;
-      const ang = t * Math.PI * 2 * 5.2;
-      const y = 0.75 + t * 2.35;
-      const r = 1.32 * (1 - t * 0.78) + 0.04;
-      const hex = palette[i % palette.length];
-      const mat = new THREE.MeshBasicMaterial({ color: hex });
-      const bulb = new THREE.Mesh(bulbGeo, mat);
-      bulb.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
-      const halo = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: this.splatTex, color: hex, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
+      const mesh = new THREE.Mesh(geo, firMat);
+      mesh.position.y = y;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.treePivot.add(mesh);
+
+      // Subtle snow frosting accent ring tucked on outer tips
+      const snowRim = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.93, 0.026, 8, 32),
+        snowTipMat
       );
-      halo.scale.set(0.36, 0.36, 1);
-      bulb.add(halo);
-      this.treePivot.add(bulb);
-      this.treeLights.push({ mat, halo, idx: i, t, phase: Math.random() * Math.PI * 2 });
+      snowRim.rotation.x = Math.PI / 2;
+      snowRim.position.y = y - height * 0.48;
+      this.treePivot.add(snowRim);
     }
 
-    // Dangling Golden Bells on the Tree Branches
-    const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd566, metalness: 0.75, roughness: 0.22, emissive: 0x5c3c00, emissiveIntensity: 0.35 });
+    // 3D Helical Golden Beaded Garland (TubeGeometry along smooth 3D CatmullRomCurve3!)
+    const garlandPts = [];
+    const steps = 90;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = t * Math.PI * 2 * 4.5;
+      const y = 0.8 + t * 2.38;
+      const r = 1.28 * (1 - t * 0.82) + 0.08;
+      garlandPts.push(new THREE.Vector3(Math.cos(ang) * r, y + Math.sin(ang * 4) * 0.035, Math.sin(ang) * r));
+    }
+    const garlandCurve = new THREE.CatmullRomCurve3(garlandPts);
+    const garlandMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(garlandCurve, 120, 0.018, 8, false),
+      new THREE.MeshStandardMaterial({ color: 0xffd573, metalness: 0.88, roughness: 0.18, emissive: 0x5c3a00, emissiveIntensity: 0.35 })
+    );
+    this.treePivot.add(garlandMesh);
+
+    // 72 Softly Blooming Emissive Fairy Lights
+    const palette = this.lightPalettes[this.state.lightMode];
+    const bulbGeo = new THREE.SphereGeometry(0.036, 10, 10);
+    for (let i = 0; i < 72; i++) {
+      const t = i / 71;
+      const ang = t * Math.PI * 2 * 5.8 + 0.6;
+      const y = 0.78 + t * 2.4;
+      const r = 1.29 * (1 - t * 0.81) + 0.06;
+      const hex = palette[i % palette.length];
+      const mat = new THREE.MeshStandardMaterial({
+        color: hex, emissive: hex, emissiveIntensity: 2.2, roughness: 0.1
+      });
+      const bulb = new THREE.Mesh(bulbGeo, mat);
+      bulb.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      this.treePivot.add(bulb);
+      this.treeLights.push({ mat, idx: i, t, phase: Math.random() * Math.PI * 2 });
+    }
+
+    // 22 Glossy Ceramic & Rose-Gold Tree Baubles + 8 Golden Bells
+    const ornColors = [0xd9485b, 0xffd166, 0xf7e7ce, 0xf29eb3, 0x6fd9c4];
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xe6b86e, metalness: 0.88, roughness: 0.2 });
+    for (let i = 0; i < 22; i++) {
+      const t = 0.08 + (i / 22) * 0.76;
+      const ang = i * 2.39996;
+      const y = 0.85 + t * 2.25;
+      const r = 1.26 * (1 - t * 0.79) + 0.05;
+      const c = ornColors[i % ornColors.length];
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.082, 18, 16),
+        new THREE.MeshStandardMaterial({ color: c, roughness: 0.12, metalness: 0.55 })
+      );
+      ball.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.035, 10), capMat);
+      cap.position.y = 0.082;
+      ball.add(cap);
+      this.treePivot.add(ball);
+    }
+
+    const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd566, metalness: 0.86, roughness: 0.18, emissive: 0x452b00, emissiveIntensity: 0.3 });
     for (let i = 0; i < 8; i++) {
-      const t = 0.18 + (i / 8) * 0.62;
-      const a = i * 2.1;
-      const r = 1.32 * (1 - t * 0.75) + 0.05;
-      const bell = this._createBellMesh(bellMat, 0.85);
-      bell.position.set(Math.cos(a) * r, 0.85 + t * 2.1, Math.sin(a) * r);
+      const t = 0.16 + (i / 8) * 0.62;
+      const a = i * 2.1 + 0.9;
+      const r = 1.28 * (1 - t * 0.78) + 0.06;
+      const bell = this._createBellMesh(bellMat, 0.9);
+      bell.position.set(Math.cos(a) * r, 0.88 + t * 2.1, Math.sin(a) * r);
       this.treePivot.add(bell);
     }
 
-    // Chubby Smiling Golden Star Topper!
+    // Faceted Glowing Crystalline Golden Star Topper
     this.starGroup = new THREE.Group();
-    this.starGroup.position.set(0, 3.42, 0);
+    this.starGroup.position.set(0, 3.48, 0);
     const starShape = new THREE.Shape();
     for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 0.3 : 0.16;
+      const r = i % 2 === 0 ? 0.3 : 0.135;
       const ang = (i * Math.PI) / 5 - Math.PI / 2;
       if (i === 0) starShape.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
       else starShape.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
     }
     starShape.closePath();
-    const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 3 });
+    const starGeo = new THREE.ExtrudeGeometry(starShape, {
+      depth: 0.08, bevelEnabled: true, bevelThickness: 0.055, bevelSize: 0.035, bevelSegments: 3
+    });
     starGeo.center();
     const starMesh = new THREE.Mesh(
       starGeo,
-      new THREE.MeshStandardMaterial({ color: 0xffe875, emissive: 0xffb703, emissiveIntensity: 1.4, roughness: 0.2 })
+      new THREE.MeshStandardMaterial({
+        color: 0xffe885, emissive: 0xffb833, emissiveIntensity: 2.2, metalness: 0.7, roughness: 0.15
+      })
     );
     this.starGroup.add(starMesh);
-    this._addCuteFace(this.starGroup, 0.02, 0.1, 0.065, 0.024, 0.1, -0.02);
-    const starHalo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.splatTex, color: 0xffd76e, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    starHalo.scale.set(1.5, 1.5, 1);
-    this.starGroup.add(starHalo);
     this.treePivot.add(this.starGroup);
 
     this.treePivot.traverse((o) => { if (o.isMesh) o.userData = tag; });
@@ -794,320 +883,442 @@ export class ChristmasScene3D {
 
   _createBellMesh(mat, sc = 1) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 12), mat);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 6, 12), mat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = -0.075;
-    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), mat);
+    // Smooth lathe bell silhouette (real flared bell curve!)
+    const pts = [
+      new THREE.Vector2(0.0, 0.09),
+      new THREE.Vector2(0.045, 0.08),
+      new THREE.Vector2(0.072, 0.01),
+      new THREE.Vector2(0.092, -0.05),
+      new THREE.Vector2(0.115, -0.085),
+      new THREE.Vector2(0.095, -0.095)
+    ];
+    const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 18), mat);
+    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), mat);
     clapper.position.y = -0.095;
-    const bow = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), new THREE.MeshStandardMaterial({ color: 0xff5470 }));
-    bow.position.y = 0.09;
-    g.add(body, rim, clapper, bow);
+    const bowMat = new THREE.MeshStandardMaterial({ color: 0xd9485b, roughness: 0.35 });
+    const bowL = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 6, 12), bowMat);
+    bowL.position.set(-0.03, 0.1, 0); bowL.rotation.y = 0.4;
+    const bowR = bowL.clone(); bowR.position.x = 0.03; bowR.rotation.y = -0.4;
+    g.add(body, clapper, bowL, bowR);
     g.scale.setScalar(sc);
     return g;
   }
 
-  _buildCozyBedWithBlanket() {
+  _buildLuxuryBedWithDrapedBlanket() {
     this.bedGroup = new THREE.Group();
-    this.bedGroup.position.set(-3.65, 0, -0.55);
+    this.bedGroup.position.set(-3.55, 0, -0.55);
     this.scene.add(this.bedGroup);
 
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x6b452f, roughness: 0.72 });
-    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xfff8ee, roughness: 0.85 });
+    const walnutMat = new THREE.MeshStandardMaterial({ map: this.woodTex, roughness: 0.48, metalness: 0.06 });
+    const creamVelvet = new THREE.MeshStandardMaterial({ color: 0xf7eee0, roughness: 0.82 });
 
-    // Cozy Spaceship Bunk Base + Warm Under-Glow
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.42, 3.1), frameMat);
+    // Rounded Beveled Walnut Bed Base + Recessed Warm LED Under-Glow
+    const base = new THREE.Mesh(new RoundedBoxGeometry(2.3, 0.42, 3.15, 4, 0.08), walnutMat);
     base.position.y = 0.21;
-    base.castShadow = true;
-    base.receiveShadow = true;
-    const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.35, 3.1), frameMat);
-    headboard.position.set(-1.12, 0.72, 0);
-    const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.8), this.amberStripMat);
-    led.position.set(-0.98, 1.28, 0);
-    const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 2.95), mattressMat);
+    base.castShadow = true; base.receiveShadow = true;
+    const underLed = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.04, 2.95), this.amberStripMat);
+    underLed.position.y = 0.03;
+
+    // Upholstered Tufted Vertical Bolster Headboard (5 plush rounded cushions!)
+    const headBack = new THREE.Mesh(new RoundedBoxGeometry(0.22, 1.38, 3.15, 4, 0.06), walnutMat);
+    headBack.position.set(-1.12, 0.74, 0);
+    for (let i = -2; i <= 2; i++) {
+      const cushion = new THREE.Mesh(new RoundedBoxGeometry(0.18, 1.05, 0.54, 4, 0.07), creamVelvet);
+      cushion.position.set(-0.98, 0.9, i * 0.58);
+      cushion.castShadow = true;
+      this.bedGroup.add(cushion);
+    }
+    const headHalo = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 2.85), this.amberStripMat);
+    headHalo.position.set(-1.02, 1.44, 0);
+
+    // Plush Rounded Mattress
+    const mattress = new THREE.Mesh(new RoundedBoxGeometry(2.12, 0.3, 2.96, 4, 0.1), creamVelvet);
     mattress.position.y = 0.56;
     mattress.receiveShadow = true;
-    this.bedGroup.add(base, headboard, led, mattress);
+    this.bedGroup.add(base, underLed, headBack, headHalo, mattress);
 
-    // Two Plump Fluffy Pillows (registered as Zero-G Floatables!)
-    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xfff3e0, roughness: 0.82 });
-    [-0.68, 0.68].forEach((pz, i) => {
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), pillowMat);
-      p.scale.set(0.85, 0.42, 1.15);
-      p.position.set(-3.65 - 0.55, 0.84, -0.55 + pz);
+    // 2 Pinched-Corner Fluffy Pillows (Float in Zero-G!)
+    [-0.64, 0.64].forEach((pz, i) => {
+      const pGeo = new RoundedBoxGeometry(0.68, 0.24, 0.96, 5, 0.11);
+      const p = new THREE.Mesh(pGeo, new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.85 }));
+      p.position.set(-3.55 - 0.55, 0.84, -0.55 + pz);
+      p.rotation.z = -0.18;
       p.castShadow = true;
       this.scene.add(p);
-      this._registerFloatable(p, p.position.clone(), new THREE.Euler(0, i * 0.15, 0));
+      this._registerFloatable(p, p.position.clone(), p.rotation.clone());
     });
 
-    // Cute Sleepy Plush Christmas Teddy Bear tucked under the blanket!
-    this.bedBear = new THREE.Group();
-    const bearMat = new THREE.MeshStandardMaterial({ color: 0xc98b5b, roughness: 0.82 });
-    const bearBody = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), bearMat);
-    bearBody.scale.set(1.0, 0.85, 1.25);
-    const bearHead = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), bearMat);
-    bearHead.position.set(-0.24, 0.12, 0);
-    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), bearMat);
-    earL.position.set(-0.32, 0.28, -0.15);
-    const earR = earL.clone();
-    earR.position.z = 0.15;
-    const miniHat = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 12), new THREE.MeshStandardMaterial({ color: 0xff5470 }));
-    miniHat.position.set(-0.28, 0.36, 0);
-    miniHat.rotation.z = 0.3;
-    const miniPom = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), mattressMat);
-    miniPom.position.set(-0.36, 0.48, 0);
-    this.bedBear.add(bearBody, bearHead, earL, earR, miniHat, miniPom);
-    this.bedBear.position.set(-3.45, 0.85, -0.45);
+    // High-Craft Sculpted Velvet Christmas Teddy Bear tucked under the quilt!
+    this.bedBear = this._createPlushTeddyBear();
+    this.bedBear.position.set(-3.35, 0.92, -0.45);
     this.bedBear.rotation.y = Math.PI * 0.5;
     this.scene.add(this.bedBear);
     this._registerFloatable(this.bedBear, this.bedBear.position.clone(), this.bedBear.rotation.clone(), () => this.state.blanketOpen);
 
-    // Interactive Cozy Quilt Blanket (Pivots & Curls back smoothly when clicked -> 掀被子!)
-    this.blanketPivot = new THREE.Group();
-    this.blanketPivot.position.set(-3.65, 0.72, 0.85); // hinges neatly toward foot of bed
-    const quiltMat = new THREE.MeshStandardMaterial({
-      map: this.quiltTex,
-      roughness: 0.82,
-      side: THREE.DoubleSide
-    });
-    const quiltGeo = new THREE.BoxGeometry(2.18, 0.12, 2.08, 12, 1, 14);
-    this.blanketMesh = new THREE.Mesh(quiltGeo, quiltMat);
-    this.blanketMesh.position.set(0, 0.06, -1.04);
+    // Vertex-Sculpted Draped Cable-Knit Quilt Blanket (Real overhanging skirt & soft cloth fold waves!)
+    const qGeo = new THREE.PlaneGeometry(2.38, 2.25, 24, 24);
+    qGeo.rotateX(-Math.PI / 2);
+    const qp = qGeo.attributes.position;
+    this.blanketBasePos = new Float32Array(qp.array.length);
+    for (let i = 0; i < qp.count; i++) {
+      let vx = qp.getX(i);
+      let vz = qp.getZ(i); // [-1.125, +1.125]
+      // Soft pillowy wrinkle ripples + draped overhang on right bedside (+X)
+      let vy = 0.08 + Math.sin(vx * 3.2) * Math.cos(vz * 2.8) * 0.025;
+      if (vx > 0.95) {
+        const drop = (vx - 0.95) / 0.24;
+        vy -= drop * drop * 0.36;
+      }
+      qp.setXYZ(i, vx, vy, vz);
+    }
+    qGeo.computeVertexNormals();
+    this.blanketBasePos.set(qp.array);
+
+    this.blanketMesh = new THREE.Mesh(
+      qGeo,
+      new THREE.MeshStandardMaterial({
+        map: this.quiltTex,
+        bumpMap: this.quiltTex,
+        bumpScale: 0.02,
+        roughness: 0.84,
+        side: THREE.DoubleSide
+      })
+    );
+    this.blanketMesh.position.set(-3.45, 0.72, -0.2);
     this.blanketMesh.castShadow = true;
-    this.blanketMesh.userData = { interactive: 'blanket', label: '🛏️ 点击掀开被子看看里面藏了什么！' };
-    this.blanketPivot.add(this.blanketMesh);
-    this.scene.add(this.blanketPivot);
+    this.blanketMesh.receiveShadow = true;
+    this.blanketMesh.userData = { interactive: 'blanket', label: '🛏️ 点击掀开针织毛绒被子' };
+    this.scene.add(this.blanketMesh);
   }
 
-  _buildDeskWithDrawers() {
+  _createPlushTeddyBear() {
+    const g = new THREE.Group();
+    const furMat = new THREE.MeshStandardMaterial({ color: 0xc68a59, roughness: 0.88 });
+    const snoutMat = new THREE.MeshStandardMaterial({ color: 0xf4dec4, roughness: 0.82 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd9485b, roughness: 0.65 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.85 });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 16), furMat);
+    body.scale.set(0.95, 1.05, 0.9);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), snoutMat);
+    belly.position.set(0, -0.02, 0.14);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), furMat);
+    head.position.set(0, 0.32, 0.02);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), snoutMat);
+    snout.scale.set(1.15, 0.85, 0.9);
+    snout.position.set(0, 0.28, 0.2);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.25 }));
+    nose.position.set(0, 0.31, 0.27);
+
+    // Cute Eyes with white sparkle catchlights & rosy cheeks
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.1 });
+    const blushMat = new THREE.MeshBasicMaterial({ color: 0xff85a8, transparent: true, opacity: 0.72 });
+    [-0.08, 0.08].forEach((ex) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), eyeMat);
+      eye.position.set(ex, 0.36, 0.2);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 8), whiteMat);
+      gl.position.set(ex + 0.008, 0.368, 0.222);
+      const ch = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), blushMat);
+      ch.scale.set(1.2, 0.7, 0.4);
+      ch.position.set(ex * 1.45, 0.31, 0.19);
+      g.add(eye, gl, ch);
+    });
+
+    // Ears, Paws & Knit Scarf
+    [-1, 1].forEach((s) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10), furMat);
+      ear.position.set(s * 0.16, 0.48, 0);
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.14, 8, 10), furMat);
+      arm.position.set(s * 0.22, 0.04, 0.08);
+      arm.rotation.z = s * 0.5;
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.13, 8, 10), furMat);
+      leg.position.set(s * 0.13, -0.2, 0.12);
+      leg.rotation.x = Math.PI / 2.2;
+      g.add(ear, arm, leg);
+    });
+
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.042, 8, 18), redMat);
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 0.16;
+
+    // Tilted Fluffy Santa Hat
+    const hatTrim = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 8, 16), whiteMat);
+    hatTrim.rotation.x = Math.PI / 2;
+    hatTrim.position.set(0.03, 0.49, 0.02);
+    hatTrim.rotation.y = 0.2;
+    const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 14), redMat);
+    hatCone.position.set(0.07, 0.61, 0.01);
+    hatCone.rotation.z = -0.32;
+    const hatPom = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), whiteMat);
+    hatPom.position.set(0.13, 0.72, 0.0);
+
+    g.add(body, belly, head, snout, nose, scarf, hatTrim, hatCone, hatPom);
+    return g;
+  }
+
+  _buildNordicDeskWithDrawers() {
     this.deskGroup = new THREE.Group();
-    this.deskGroup.position.set(4.15, 0, 1.55);
+    this.deskGroup.position.set(4.1, 0, 1.55);
     this.deskGroup.rotation.y = -Math.PI / 2;
     this.scene.add(this.deskGroup);
 
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a4e33, roughness: 0.62 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2d3a, roughness: 0.45, metalness: 0.4 });
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x805500, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.2 });
+    const walnutMat = new THREE.MeshStandardMaterial({ map: this.woodTex, roughness: 0.45, metalness: 0.06 });
+    const matteDark = new THREE.MeshStandardMaterial({ color: 0x262428, roughness: 0.48, metalness: 0.45 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xe6b86e, metalness: 0.85, roughness: 0.2 });
 
-    // Desk Tabletop + Cabinet Frame
-    const top = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 1.15), woodMat);
+    // Beveled Rounded Walnut Desktop + Sleek Cabinet Body
+    const top = new THREE.Mesh(new RoundedBoxGeometry(2.85, 0.11, 1.18, 4, 0.04), walnutMat);
     top.position.y = 0.92;
-    top.castShadow = true;
-    top.receiveShadow = true;
-    const cabBody = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.86, 1.05), darkMat);
-    cabBody.position.y = 0.43;
-    this.deskGroup.add(top, cabBody);
+    top.castShadow = true; top.receiveShadow = true;
+    const cab = new THREE.Mesh(new RoundedBoxGeometry(2.68, 0.84, 1.04, 3, 0.04), matteDark);
+    cab.position.y = 0.44;
+    this.deskGroup.add(top, cab);
 
-    // Glowing Curved Mini Spaceship Monitor
-    const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.62, 0.06), darkMat);
-    screenFrame.position.set(-0.4, 1.38, -0.25);
-    const screenFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 0.54),
-      new THREE.MeshBasicMaterial({ map: this.holoScreenTex })
+    // Sleek Curved Monitor
+    const scrFrame = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.64, 0.05, 3, 0.02), matteDark);
+    scrFrame.position.set(-0.35, 1.38, -0.24);
+    const scrFace = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.56), new THREE.MeshBasicMaterial({ map: this.holoScreenTex }));
+    scrFace.position.set(-0.35, 1.38, -0.21);
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 0.24, 14), brassMat);
+    stand.position.set(-0.35, 1.04, -0.24);
+    this.deskGroup.add(scrFrame, scrFace, stand);
+
+    // Warm Pleated Fabric Desk Lamp (right corner of desk)
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.06, 20), brassMat);
+    lampBase.position.set(0.92, 1.0, -0.22);
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.48, 12), brassMat);
+    lampStem.position.set(0.92, 1.24, -0.22);
+    const lampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.24, 0.28, 24, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0xffe6c2, emissive: 0xffae4a, emissiveIntensity: 1.5, roughness: 0.75, side: THREE.DoubleSide
+      })
     );
-    screenFace.position.set(-0.4, 1.38, -0.215);
-    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 0.22, 10), darkMat);
-    stand.position.set(-0.4, 1.04, -0.25);
-    this.deskGroup.add(screenFrame, screenFace, stand);
+    lampShade.position.set(0.92, 1.56, -0.22);
+    this.deskGroup.add(lampBase, lampStem, lampShade);
 
-    // Cute Hot Cocoa Mug on Desk (Registered as Zero-G Floatable!)
+    // Miniature Glass Christmas Snowglobe on Desk!
+    const sgBase = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.09, 18), walnutMat);
+    sgBase.position.set(-1.12, 1.02, 0.08);
+    const sgTree = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x1d7552 }));
+    sgTree.position.set(-1.12, 1.14, 0.08);
+    const sgDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.135, 20, 16),
+      new THREE.MeshPhysicalMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.34, roughness: 0.06, metalness: 0.1, clearcoat: 1.0 })
+    );
+    sgDome.position.set(-1.12, 1.15, 0.08);
+    this.deskGroup.add(sgBase, sgTree, sgDome);
+
+    // Glossy Ceramic Cocoa Mug with Floating Mini Marshmallows + Rising Steam! (Floats in Zero-G)
     const mug = new THREE.Group();
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.2, 14), new THREE.MeshStandardMaterial({ color: 0xff6b81, roughness: 0.35 }));
-    const cocoa = new THREE.Mesh(new THREE.CircleGeometry(0.095, 14), new THREE.MeshStandardMaterial({ color: 0x4a2511, roughness: 0.3 }));
-    cocoa.rotation.x = -Math.PI / 2;
-    cocoa.position.y = 0.085;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.02, 8, 12), new THREE.MeshStandardMaterial({ color: 0xfff5e6 }));
-    handle.position.set(0.11, 0, 0);
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.105, 0.092, 0.19, 20),
+      new THREE.MeshStandardMaterial({ color: 0xd94d5f, roughness: 0.18, metalness: 0.08 })
+    );
+    const cocoa = new THREE.Mesh(new THREE.CircleGeometry(0.092, 18), new THREE.MeshStandardMaterial({ color: 0x45220f, roughness: 0.15 }));
+    cocoa.rotation.x = -Math.PI / 2; cocoa.position.y = 0.082;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 8, 16), new THREE.MeshStandardMaterial({ color: 0xfff5e8, roughness: 0.2 }));
+    handle.position.set(0.105, 0, 0);
     mug.add(cup, cocoa, handle);
-    mug.position.set(4.15 - 0.12, 1.09, 1.55 - 0.72);
+    for (let m = 0; m < 4; m++) {
+      const mm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 8), new THREE.MeshStandardMaterial({ color: 0xfffaf2 }));
+      mm.position.set((m % 2 - 0.5) * 0.055, 0.09, (Math.floor(m / 2) - 0.5) * 0.055);
+      mug.add(mm);
+    }
+    mug.position.set(4.1 - 0.14, 1.08, 1.55 - 0.52);
     this.scene.add(mug);
+    this.cocoaMug = mug;
     this._registerFloatable(mug, mug.position.clone(), mug.rotation.clone());
 
-    // 3 Interactive Sliding Drawers! (拉抽屉)
+    // 3 Beveled Soft-Close Sliding Drawers with Brass Pulls!
     const drawerSpecs = [
-      { x: -0.82, treasure: 'cookie', desc: '🍪 拉开 1 号抽屉：发现香喷喷的圣诞姜饼曲奇！' },
-      { x: 0.0,   treasure: 'stars',  desc: '⭐ 拉开 2 号抽屉：一捧星光糖果飘了出来！' },
-      { x: 0.82,  treasure: 'card',   desc: '💳 拉开 3 号抽屉：发现「船长专属 VibeCode 金卡」！' }
+      { x: -0.82, treasure: 'cookie', desc: '🍪 拉开 1 号抽屉：精致瓷盘里装满香甜圣诞姜饼曲奇！' },
+      { x: 0.0,   treasure: 'stars',  desc: '⭐ 拉开 2 号抽屉：发现一捧熠熠生辉的金色星光糖！' },
+      { x: 0.82,  treasure: 'card',   desc: '💳 拉开 3 号抽屉：解锁「星际圣诞船长 VibeCode 金卡」！' }
     ];
-
     drawerSpecs.forEach((sp, idx) => {
       const dg = new THREE.Group();
       dg.position.set(sp.x, 0.48, 0);
+      const box = new THREE.Mesh(new RoundedBoxGeometry(0.73, 0.6, 0.94, 3, 0.03), walnutMat);
+      const front = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.66, 0.06, 3, 0.025), walnutMat);
+      front.position.z = 0.5;
+      const pull = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.24, 8, 10), brassMat);
+      pull.rotation.z = Math.PI / 2;
+      pull.position.set(0, 0.08, 0.56);
+      dg.add(box, front, pull);
 
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.62, 0.96), woodMat);
-      const front = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.66, 0.06), woodMat);
-      front.position.z = 0.51;
-      const handleBar = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.22, 6, 8), handleMat);
-      handleBar.rotation.z = Math.PI / 2;
-      handleBar.position.set(0, 0.06, 0.57);
-      dg.add(box, front, handleBar);
-
-      // Cute Hidden Treasure tucked inside the drawer!
       if (sp.treasure === 'cookie') {
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.03, 18), new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.2 }));
+        plate.position.set(0, 0.31, 0.15);
+        dg.add(plate);
         for (let c = 0; c < 3; c++) {
-          const ck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), new THREE.MeshStandardMaterial({ color: 0xd48b4b }));
-          ck.position.set((c - 1) * 0.18, 0.32, 0.15);
+          const ck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0xc97f42 }));
+          ck.position.set((c - 1) * 0.12, 0.34, 0.15 + (c % 2) * 0.06);
           dg.add(ck);
         }
       } else if (sp.treasure === 'stars') {
         for (let s = 0; s < 4; s++) {
           const st = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.085, 0),
-            new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb703, emissiveIntensity: 1.1 })
+            new THREE.OctahedronGeometry(0.075, 0),
+            new THREE.MeshStandardMaterial({ color: 0xffe478, emissive: 0xffb703, emissiveIntensity: 1.8, metalness: 0.6, roughness: 0.15 })
           );
-          st.position.set((s - 1.5) * 0.14, 0.34, 0.12);
+          st.position.set((s - 1.5) * 0.13, 0.35, 0.14);
           dg.add(st);
         }
       } else {
         const card = new THREE.Mesh(
-          new THREE.BoxGeometry(0.38, 0.03, 0.24),
-          new THREE.MeshStandardMaterial({ color: 0x5ef2c0, emissive: 0x2ec4b6, emissiveIntensity: 0.9, metalness: 0.6 })
+          new RoundedBoxGeometry(0.38, 0.025, 0.24, 2, 0.01),
+          new THREE.MeshStandardMaterial({ color: 0x6cf7cf, emissive: 0x2ec4b6, emissiveIntensity: 1.4, metalness: 0.7, roughness: 0.15 })
         );
-        card.position.set(0, 0.34, 0.14);
+        card.position.set(0, 0.33, 0.14);
         dg.add(card);
       }
 
-      const tag = { interactive: 'drawer', drawerIndex: idx, label: '🗄️ 点击拉开/合上飞船抽屉' };
+      const tag = { interactive: 'drawer', drawerIndex: idx, label: '🗄️ 点击滑开/合上胡桃木抽屉' };
       dg.traverse((o) => { if (o.isMesh) o.userData = tag; });
       this.deskGroup.add(dg);
       this.drawers.push({ group: dg, open: false, zOffset: 0, desc: sp.desc });
     });
   }
 
-  _buildGiftBoxes() {
-    // 5 Cute Plump Blind-Box Gifts (Click -> Gaussian Splat Explosion Unbox!)
+  _buildLuxuryGifts() {
+    // 5 Rounded-Bevel Luxury Satin Gift Boxes with Sculpted 4-Loop Silk Bows!
     const specs = [
-      { pos: [1.55, 0.3, -2.05], size: 0.56, color: 0xff6b81, ribbon: 0xffe680, toy: 'bear' },
-      { pos: [2.25, 0.32, -1.6], size: 0.62, color: 0x4ecdc4, ribbon: 0xfff5d6, toy: 'planet' },
-      { pos: [3.2, 0.28, -1.75], size: 0.52, color: 0xb388ff, ribbon: 0xffd166, toy: 'ginger' },
-      { pos: [1.2, 0.27, -0.95], size: 0.5,  color: 0x5dade2, ribbon: 0xff758f, toy: 'crystal' },
-      { pos: [-1.15, 0.3, -2.65], size: 0.56, color: 0xffaa4c, ribbon: 0xffffff, toy: 'cube' }
+      { pos: [1.55, 0.29, -2.02], size: 0.56, color: 0xd9485b, ribbon: 0xffe082, toy: 'bear' },
+      { pos: [2.28, 0.31, -1.55], size: 0.6,  color: 0x2fa89c, ribbon: 0xfff5db, toy: 'planet' },
+      { pos: [3.18, 0.27, -1.72], size: 0.52, color: 0x9b6be8, ribbon: 0xffd166, toy: 'ginger' },
+      { pos: [1.18, 0.26, -0.96], size: 0.5,  color: 0x4895ef, ribbon: 0xff85a8, toy: 'crystal' },
+      { pos: [-1.1, 0.29, -2.62], size: 0.56, color: 0xe88b48, ribbon: 0xffffff, toy: 'globe' }
     ];
 
     specs.forEach((sp, idx) => {
       const g = new THREE.Group();
       const s = sp.size;
-      const boxMat = new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.35, metalness: 0.1 });
-      const ribMat = new THREE.MeshStandardMaterial({ color: sp.ribbon, roughness: 0.28, metalness: 0.25 });
+      const boxMat = new THREE.MeshStandardMaterial({ color: sp.color, roughness: 0.34, metalness: 0.12 });
+      const ribMat = new THREE.MeshStandardMaterial({ color: sp.ribbon, roughness: 0.22, metalness: 0.55 });
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), boxMat);
+      // Beveled box body + distinct slightly wider beveled lid!
+      const body = new THREE.Mesh(new RoundedBoxGeometry(s, s * 0.84, s, 4, 0.045), boxMat);
+      body.position.y = -s * 0.06;
       body.castShadow = true;
-      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(s + 0.025, s + 0.02, s * 0.18), ribMat);
-      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(s * 0.18, s + 0.02, s + 0.025), ribMat);
-      const bow1 = new THREE.Mesh(new THREE.TorusGeometry(s * 0.2, s * 0.06, 8, 14), ribMat);
-      bow1.position.set(-s * 0.16, s * 0.56, 0);
-      bow1.rotation.y = 0.4;
-      const bow2 = bow1.clone();
-      bow2.position.x = s * 0.16;
-      bow2.rotation.y = -0.4;
+      const lid = new THREE.Mesh(new RoundedBoxGeometry(s * 1.05, s * 0.22, s * 1.05, 4, 0.04), boxMat);
+      lid.position.y = s * 0.38;
+      lid.castShadow = true;
 
-      g.add(body, rib1, rib2, bow1, bow2);
+      const rib1 = new THREE.Mesh(new RoundedBoxGeometry(s * 1.07, s * 0.98, s * 0.16, 2, 0.02), ribMat);
+      const rib2 = new THREE.Mesh(new RoundedBoxGeometry(s * 0.16, s * 0.98, s * 1.07, 2, 0.02), ribMat);
+
+      // Sculpted 4-Loop Puffy Silk Bow!
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(s * 0.09, 12, 10), ribMat);
+      knot.position.y = s * 0.53;
+      g.add(body, lid, rib1, rib2, knot);
+      for (let b = 0; b < 4; b++) {
+        const ang = (b / 4) * Math.PI * 2 + Math.PI / 4;
+        const loop = new THREE.Mesh(new THREE.TorusGeometry(s * 0.14, s * 0.04, 10, 18), ribMat);
+        loop.position.set(Math.cos(ang) * s * 0.12, s * 0.58, Math.sin(ang) * s * 0.12);
+        loop.rotation.y = -ang;
+        loop.rotation.x = 0.55;
+        g.add(loop);
+      }
+
       g.position.set(...sp.pos);
       g.rotation.y = idx * 0.65;
-
-      const tag = { interactive: 'gift', giftIndex: idx, label: '🎁 点礼盒触发高斯爆炸拆盲盒！' };
+      const tag = { interactive: 'gift', giftIndex: idx, label: '🎁 点击触发高斯粒子爆炸拆盲盒！' };
       g.traverse((o) => { if (o.isMesh) o.userData = tag; });
       this.scene.add(g);
 
       const floatRef = this._registerFloatable(g, g.position.clone(), g.rotation.clone());
-      this.gifts.push({ group: g, color: sp.color, ribbon: sp.ribbon, toy: sp.toy, opened: false, floatRef });
+      this.gifts.push({ group: g, boxMat, color: sp.color, ribbon: sp.ribbon, toy: sp.toy, opened: false, charging: 0, floatRef });
     });
   }
 
-  _buildFloorOrbs() {
-    // 6 Glossy Cute Glowing Floor Orbs (Click -> Explode into 3D Floating Heart Cloud!)
+  _buildGlassFloorOrbs() {
+    // 6 Luxury Iridescent Pearl-Glass Baubles sitting on the woven rug!
     const specs = [
-      { pos: [-0.7, 0.24, -0.55], color: 0xff7597, r: 0.23 },
-      { pos: [0.65, 0.22, -0.15], color: 0xffd166, r: 0.21 },
-      { pos: [-0.25, 0.2, 0.65],  color: 0x6cf7cf, r: 0.19 },
-      { pos: [1.1, 0.23, 0.72],   color: 0x70d6ff, r: 0.22 },
-      { pos: [-1.45, 0.22, 0.35], color: 0xc792ff, r: 0.21 },
-      { pos: [0.15, 0.21, -1.65], color: 0xff9a6c, r: 0.2 }
+      { pos: [-0.68, 0.23, -0.52], color: 0xff7aa2, r: 0.21 },
+      { pos: [0.64, 0.21, -0.15],  color: 0xffd275, r: 0.19 },
+      { pos: [-0.24, 0.19, 0.62],  color: 0x7ef2d4, r: 0.18 },
+      { pos: [1.08, 0.22, 0.7],    color: 0x80d8ff, r: 0.2 },
+      { pos: [-1.42, 0.21, 0.34],  color: 0xd0a2ff, r: 0.19 },
+      { pos: [0.16, 0.2, -1.62],   color: 0xffa67a, r: 0.18 }
     ];
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xe8be74, metalness: 0.88, roughness: 0.18 });
 
     specs.forEach((sp, idx) => {
-      const mat = new THREE.MeshStandardMaterial({
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshPhysicalMaterial({
         color: sp.color,
         emissive: sp.color,
-        emissiveIntensity: 0.45,
-        roughness: 0.14,
-        metalness: 0.35
+        emissiveIntensity: 0.35,
+        roughness: 0.08,
+        metalness: 0.25,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06
       });
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(sp.r, 22, 18), mat);
-      orb.position.set(...sp.pos);
-      orb.castShadow = true;
-      orb.userData = { interactive: 'orb', orbIndex: idx, label: '🫧 点击落地小球炸成璀璨 3D 爱心！' };
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(sp.r, 28, 22), mat);
+      sphere.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(sp.r * 0.24, sp.r * 0.3, sp.r * 0.22, 14), capMat);
+      cap.position.y = sp.r * 0.98;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(sp.r * 0.14, sp.r * 0.035, 8, 14), capMat);
+      ring.position.y = sp.r * 1.18;
+      grp.add(sphere, cap, ring);
+      grp.position.set(...sp.pos);
 
-      const halo = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.splatTex,
-          color: sp.color,
-          transparent: true,
-          opacity: 0.48,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        })
-      );
-      halo.scale.set(sp.r * 4.2, sp.r * 4.2, 1);
-      orb.add(halo);
-      this.scene.add(orb);
+      const tag = { interactive: 'orb', orbIndex: idx, label: '💖 点碎琉璃小球，绽放 3D 粉晶爱心！' };
+      grp.traverse((o) => { if (o.isMesh) o.userData = tag; });
+      this.scene.add(grp);
 
-      const floatRef = this._registerFloatable(orb, orb.position.clone(), new THREE.Euler());
-      this.floorOrbs.push({ mesh: orb, color: sp.color, popped: false, respawnTimer: 0, floatRef });
+      const floatRef = this._registerFloatable(grp, grp.position.clone(), new THREE.Euler());
+      this.floorOrbs.push({ group: grp, color: sp.color, popped: false, respawnTimer: 0, floatRef });
     });
   }
 
   _buildSpaceSanta() {
     this.santaGroup = new THREE.Group();
     this.santaGroup.visible = false;
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0x450914 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffe066, metalness: 0.6, emissive: 0x453000 });
-    const deerMat = new THREE.MeshStandardMaterial({ color: 0xb8774b });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xe64860, emissive: 0x540a16, roughness: 0.3 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffe066, metalness: 0.8, roughness: 0.2, emissive: 0x604000 });
+    const deerMat = new THREE.MeshStandardMaterial({ color: 0xb8774b, roughness: 0.65 });
 
-    const sleigh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 1.0), redMat);
-    const runner = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 0.9), goldMat);
-    runner.position.y = -0.45;
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 10), redMat);
+    const sleigh = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.78, 1.0, 3, 0.12), redMat);
+    const runner = new THREE.Mesh(new RoundedBoxGeometry(2.2, 0.08, 0.92, 2, 0.03), goldMat);
+    runner.position.y = -0.46;
+    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.54, 12), redMat);
     hat.position.set(0.2, 0.85, 0);
     this.santaGroup.add(sleigh, runner, hat);
 
     [2.6, 4.2].forEach((dx, i) => {
-      const deer = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), deerMat);
+      const deer = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), deerMat);
       deer.scale.set(1.3, 0.85, 0.85);
       deer.position.set(dx, 0.1, 0);
       if (i === 1) {
-        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2a55 }));
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshStandardMaterial({ color: 0xff2a55, emissive: 0xff2a55, emissiveIntensity: 3.0 }));
         nose.position.set(0.65, 0.15, 0);
         deer.add(nose);
       }
       this.santaGroup.add(deer);
     });
-    this.santaGroup.add(new THREE.PointLight(0xffd86b, 3.0, 16));
+    this.santaGroup.add(new THREE.PointLight(0xffd86b, 3.2, 18));
     this.scene.add(this.santaGroup);
   }
 
-  _buildAmbientCabinDust() {
-    const count = 240;
+  _buildAmbientDust() {
+    const count = 260;
     const pos = new Float32Array(count * 3);
     this.moteMeta = [];
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 9.5;
-      pos[i * 3 + 1] = 0.25 + Math.random() * 3.5;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 9.8;
-      this.moteMeta.push({ phase: Math.random() * Math.PI * 2, spd: 0.2 + Math.random() * 0.4 });
+      pos[i * 3] = (Math.random() - 0.5) * 9.2;
+      pos[i * 3 + 1] = 0.25 + Math.random() * 3.4;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 9.6;
+      this.moteMeta.push({ phase: Math.random() * Math.PI * 2, spd: 0.18 + Math.random() * 0.35 });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.ambientMotes = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
-        size: 0.13,
-        map: this.splatTex,
-        color: 0xffe3a3,
-        transparent: true,
-        opacity: 0.65,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+        size: 0.1, map: this.glowTex, color: 0xffe4aa, transparent: true, opacity: 0.55,
+        blending: THREE.AdditiveBlending, depthWrite: false
       })
     );
     this.scene.add(this.ambientMotes);
@@ -1115,79 +1326,163 @@ export class ChristmasScene3D {
 
   _registerFloatable(obj, homePos, homeRot, canFloatFn = null) {
     const item = {
-      obj,
-      homePos: homePos.clone(),
-      homeRot: homeRot.clone(),
-      vel: new THREE.Vector3(),
-      rotVel: new THREE.Vector3(),
-      canFloatFn,
-      active: true
+      obj, homePos: homePos.clone(), homeRot: homeRot.clone(),
+      vel: new THREE.Vector3(), rotVel: new THREE.Vector3(), canFloatFn, active: true
     };
     this.floatables.push(item);
     return item;
   }
 
-  // ===== Signature Viral Interactions =====
+  // ===== Custom GLSL Gaussian Splat Shader Material Factory =====
+  _createGaussianSplatMaterial(sizeScale = 1.0) {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1.0 },
+        uSizeScale: { value: sizeScale * Math.min(window.devicePixelRatio || 1, 2) * 180.0 }
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        attribute vec3 aColor;
+        uniform float uTime;
+        uniform float uSizeScale;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vColor = aColor;
+          vTwinkle = 0.65 + 0.35 * sin(uTime * 7.5 + aPhase);
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp((aSize * uSizeScale * (0.82 + 0.28 * vTwinkle)) / max(0.5, -mvPosition.z), 3.0, 96.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vColor;
+        varying float vTwinkle;
+        void main() {
+          vec2 uv = gl_PointCoord - vec2(0.5);
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
+          // True Gaussian bell curve + crisp sparkling star core!
+          float gauss = exp(-d2 * 18.0);
+          float core = exp(-d2 * 64.0);
+          vec3 finalCol = mix(vColor, vec3(1.0, 0.98, 0.95), core * 0.72) * (1.15 + 0.45 * vTwinkle);
+          float alpha = (gauss * 0.85 + core * 0.4) * uOpacity;
+          gl_FragColor = vec4(finalCol, alpha);
+        }
+      `
+    });
+  }
 
-  // 1. Gaussian Splat Particle Explosion Unboxing!
-  _triggerGiftGaussianUnbox(idx) {
+  _spawnFlashLight(pos, colorHex, intensity = 5.5) {
+    const lt = new THREE.PointLight(colorHex, intensity, 10, 1.5);
+    lt.position.copy(pos);
+    this.scene.add(lt);
+    this.flashLights.push({ light: lt, life: 1.0, maxI: intensity });
+  }
+
+  // ===== 1. Cinematic Multi-Stage Gaussian Splat Gift Unboxing! =====
+  _startGiftUnbox(idx) {
     const g = this.gifts[idx];
-    if (!g) return;
-    const origin = g.group.position.clone();
+    if (!g || g.opened || g.charging > 0) return;
+    g.charging = 0.001; // triggers 0.24s glowing squash-and-charge before Gaussian explosion!
+    this.audio.playSwitch();
+  }
 
-    // Hide gift temporarily & burst into 340 silky luminous Gaussian splats!
+  _detonateGiftGaussian(idx) {
+    const g = this.gifts[idx];
+    const origin = g.group.position.clone();
     g.group.visible = false;
     g.floatRef.active = false;
     g.opened = true;
-    this.audio.playGaussianBurst();
+    g.charging = 0;
 
-    const num = 340;
+    this.audio.playGaussianBurst();
+    this._spawnFlashLight(origin.clone().add(new THREE.Vector3(0, 0.3, 0)), g.ribbon, 6.2);
+
+    // Expanding Golden Shockwave Halo Ring
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 40), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(origin.x, origin.y + 0.1, origin.z);
+    this.scene.add(ring);
+
+    // 680 Custom GLSL Shader Gaussian Splats exploding in lush slow-mo bloom!
+    const num = 680;
     const pos = new Float32Array(num * 3);
     const col = new Float32Array(num * 3);
+    const sizes = new Float32Array(num);
+    const phases = new Float32Array(num);
     const vels = [];
-    const baseC = new THREE.Color(g.color);
-    const ribC = new THREE.Color(g.ribbon);
-    const goldC = new THREE.Color(0xffe89e);
+
+    const cMain = new THREE.Color(g.color);
+    const cRib = new THREE.Color(g.ribbon);
+    const cGold = new THREE.Color(0xffe082);
+    const cPearl = new THREE.Color(0xfff5e6);
 
     for (let i = 0; i < num; i++) {
-      pos[i * 3] = origin.x + (Math.random() - 0.5) * 0.3;
-      pos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.3;
-      pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.3;
+      pos[i * 3] = origin.x + (Math.random() - 0.5) * 0.28;
+      pos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * 0.28;
+      pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 0.28;
 
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const speed = 1.2 + Math.random() * 4.4;
+      const layer = i < 240 ? (0.7 + Math.random() * 1.4) : (1.8 + Math.random() * 3.6);
       vels.push(new THREE.Vector3(
-        Math.sin(phi) * Math.cos(theta) * speed,
-        Math.abs(Math.cos(phi)) * speed * 0.9 + 0.8,
-        Math.sin(phi) * Math.sin(theta) * speed
+        Math.sin(phi) * Math.cos(theta) * layer,
+        Math.abs(Math.cos(phi)) * layer * 0.85 + 0.85,
+        Math.sin(phi) * Math.sin(theta) * layer
       ));
 
-      const pick = i % 3 === 0 ? baseC : i % 3 === 1 ? ribC : goldC;
-      col[i * 3] = pick.r;
-      col[i * 3 + 1] = pick.g;
-      col[i * 3 + 2] = pick.b;
+      const c = i % 4 === 0 ? cGold : i % 4 === 1 ? cMain : i % 4 === 2 ? cRib : cPearl;
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      sizes[i] = 0.08 + Math.random() * 0.26;
+      phases[i] = Math.random() * Math.PI * 2;
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
-      size: 0.34,
-      map: this.splatTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 1.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    const mat = this._createGaussianSplatMaterial(1.1);
     const points = new THREE.Points(geo, mat);
     this.scene.add(points);
-    this.splatBursts.push({ type: 'gaussian', points, geo, mat, vels, life: 1.0, swirl: 1.6 });
 
-    // Spawn a cute floating 3D collectible souvenir right where the gift exploded!
-    const toy = this._createMiniCollectible(g.toy, g.color);
-    toy.position.copy(origin).add(new THREE.Vector3(0, 0.35, 0));
+    // 32 Glossy 3D Metallic Ribbon Confetti Strips tumbling in 3D space!
+    const confetti = [];
+    const confGeo = new THREE.PlaneGeometry(0.06, 0.14);
+    for (let i = 0; i < 32; i++) {
+      const cMat = new THREE.MeshStandardMaterial({
+        color: i % 2 === 0 ? g.ribbon : g.color,
+        emissive: i % 2 === 0 ? g.ribbon : g.color,
+        emissiveIntensity: 0.45,
+        metalness: 0.8, roughness: 0.15, side: THREE.DoubleSide
+      });
+      const m = new THREE.Mesh(confGeo, cMat);
+      m.position.copy(origin);
+      this.scene.add(m);
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.2 + Math.random() * 2.4;
+      confetti.push({
+        mesh: m, mat: cMat,
+        vel: new THREE.Vector3(Math.cos(a) * spd, 1.8 + Math.random() * 2.2, Math.sin(a) * spd),
+        rot: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9)
+      });
+    }
+
+    this.vfxEffects.push({
+      type: 'gaussian', points, geo, mat, vels, ring, ringMat, confetti, life: 1.0, age: 0
+    });
+
+    // Spawn High-Craft Floating Collectible on a Glowing Golden Pedestal Ring!
+    const toy = this._createHighCraftCollectible(g.toy, g.color);
+    toy.position.set(origin.x, origin.y + 0.36, origin.z);
     toy.scale.setScalar(0.01);
     this.scene.add(toy);
     this.floatingCollectibles.push({ mesh: toy, baseY: toy.position.y, age: 0, giftIdx: idx });
@@ -1196,64 +1491,131 @@ export class ChristmasScene3D {
     this._emitAction(`gifts[${idx}].gaussianUnbox()`);
   }
 
-  _createMiniCollectible(type, accentHex) {
+  _createHighCraftCollectible(type, accentHex) {
     const g = new THREE.Group();
+    // Glowing Golden Pedestal Halo underneath collectible
+    const pedRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.016, 10, 32),
+      new THREE.MeshStandardMaterial({ color: 0xffe484, emissive: 0xffb833, emissiveIntensity: 2.0 })
+    );
+    pedRing.rotation.x = Math.PI / 2;
+    pedRing.position.y = -0.26;
+    g.add(pedRing);
+
     if (type === 'bear') {
-      const m = new THREE.MeshStandardMaterial({ color: 0xfff5eb, roughness: 0.45 });
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), m);
-      const eL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), m);
-      eL.position.set(-0.16, 0.18, 0);
-      const eR = eL.clone(); eR.position.x = 0.16;
-      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), new THREE.MeshStandardMaterial({ color: 0x80ecff, transparent: true, opacity: 0.28, roughness: 0.1 }));
-      g.add(head, eL, eR, visor);
-      this._addCuteFace(g, 0.02, 0.2, 0.075, 0.028, 0.12, -0.04);
+      const b = this._createPlushTeddyBear();
+      b.scale.setScalar(0.62);
+      const visor = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 22, 18),
+        new THREE.MeshPhysicalMaterial({ color: 0xb8f4ff, transparent: true, opacity: 0.24, roughness: 0.05, clearcoat: 1.0 })
+      );
+      visor.position.y = 0.22;
+      g.add(b, visor);
     } else if (type === 'planet') {
-      const p = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 16), new THREE.MeshStandardMaterial({ color: 0x58d5ff, emissive: 0x1a5c8a, roughness: 0.3 }));
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 8, 28), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0x705000 }));
-      ring.rotation.x = 1.15;
+      const p = new THREE.Mesh(
+        new THREE.SphereGeometry(0.19, 24, 20),
+        new THREE.MeshPhysicalMaterial({ color: 0x58d5ff, emissive: 0x165588, emissiveIntensity: 0.7, roughness: 0.12, clearcoat: 1.0 })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.32, 0.026, 10, 36),
+        new THREE.MeshStandardMaterial({ color: 0xffe078, emissive: 0xffb703, emissiveIntensity: 1.2, metalness: 0.7, roughness: 0.15 })
+      );
+      ring.rotation.x = 1.18;
       g.add(p, ring);
     } else if (type === 'ginger') {
-      const gm = new THREE.MeshStandardMaterial({ color: 0xc97e42, roughness: 0.6 });
-      const h = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), gm);
-      h.position.y = 0.15;
-      const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.14, 6, 10), gm);
-      b.position.y = -0.06;
-      g.add(h, b);
-      this._addCuteFace(g, 0.16, 0.13, 0.05, 0.02, 0.075, 0.11);
+      const gm = new THREE.MeshStandardMaterial({ color: 0xc97e42, roughness: 0.62 });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 14), gm);
+      head.position.y = 0.14;
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.12, 8, 12), gm);
+      body.position.y = -0.05;
+      const icing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.016, 8, 16), new THREE.MeshStandardMaterial({ color: 0xfffaf2 }));
+      icing.rotation.x = Math.PI / 2; icing.position.y = 0.03;
+      g.add(head, body, icing);
     } else if (type === 'crystal') {
-      const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffaa22, emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.15 }));
+      const c = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.23, 0),
+        new THREE.MeshPhysicalMaterial({ color: 0xff9ec2, emissive: 0xff5c93, emissiveIntensity: 1.3, roughness: 0.08, metalness: 0.2, clearcoat: 1.0 })
+      );
       g.add(c);
     } else {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshStandardMaterial({ color: accentHex, emissive: 0x5ef2c0, emissiveIntensity: 0.6, roughness: 0.25 }));
-      g.add(c);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.09, 20), new THREE.MeshStandardMaterial({ color: 0xd9485b, roughness: 0.25 }));
+      base.position.y = -0.12;
+      const tree = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 12), new THREE.MeshStandardMaterial({ color: 0x1e7d5a }));
+      tree.position.y = 0.02;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 24, 18),
+        new THREE.MeshPhysicalMaterial({ color: 0xe6f6ff, transparent: true, opacity: 0.32, roughness: 0.05, clearcoat: 1.0 })
+      );
+      dome.position.y = 0.04;
+      g.add(base, tree, dome);
     }
-    const glow = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.splatTex, color: 0xffe49e, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    glow.scale.set(1.1, 1.1, 1);
-    g.add(glow);
     return g;
   }
 
-  // 2. Pop Floor Orb into a 3D Luminous Floating Heart Cloud!
+  // ===== 2. Dual-Layer Sculpted Rose-Quartz Crystal Heart + 460-Splat Beating 3D Heart Aura! =====
+  _createSculptedHeartMesh() {
+    const hs = new THREE.Shape();
+    hs.moveTo(0, -0.34);
+    hs.bezierCurveTo(0.42, -0.06, 0.46, 0.34, 0.19, 0.38);
+    hs.bezierCurveTo(0.06, 0.4, 0, 0.28, 0, 0.22);
+    hs.bezierCurveTo(0, 0.28, -0.06, 0.4, -0.19, 0.38);
+    hs.bezierCurveTo(-0.46, 0.34, -0.42, -0.06, 0, -0.34);
+
+    const geo = new THREE.ExtrudeGeometry(hs, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.11,
+      bevelSize: 0.08,
+      bevelSegments: 6,
+      curveSegments: 24
+    });
+    geo.center();
+
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0xff6e9f,
+      emissive: 0xff3b7f,
+      emissiveIntensity: 1.35,
+      roughness: 0.08,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.92
+    });
+    return { mesh: new THREE.Mesh(geo, mat), geo, mat };
+  }
+
   _popFloorOrbToHeart(idx) {
     const o = this.floorOrbs[idx];
     if (!o || o.popped) return;
 
-    const origin = o.mesh.position.clone().add(new THREE.Vector3(0, 0.45, 0));
+    const origin = o.group.position.clone().add(new THREE.Vector3(0, 0.52, 0));
     o.popped = true;
-    o.mesh.visible = false;
+    o.group.visible = false;
     o.floatRef.active = false;
-    o.respawnTimer = 7.5;
-    this.audio.playHeartPop();
+    o.respawnTimer = 8.0;
 
-    // Parametric 3D Heart Point Cloud!
-    const num = 190;
+    this.audio.playHeartPop();
+    this._spawnFlashLight(origin, 0xff6e9f, 5.2);
+
+    // Layer 1: Sculpted Beveled Rose-Quartz 3D Crystal Heart Core!
+    const heartObj = this._createSculptedHeartMesh();
+    heartObj.mesh.position.copy(origin);
+    heartObj.mesh.rotation.y = this.player.yaw;
+    heartObj.mesh.scale.setScalar(0.01);
+    this.scene.add(heartObj.mesh);
+
+    // Layer 2: 460 Custom-Shader Sparkling Gaussian Bokeh Splats along 3D Heart Contour + Spiral Ribbon!
+    const num = 460;
     const pos = new Float32Array(num * 3);
     const col = new Float32Array(num * 3);
-    const targets = [];
-    const cPink = new THREE.Color(0xff5c93);
-    const cGold = new THREE.Color(0xffe082);
+    const sizes = new Float32Array(num);
+    const phases = new Float32Array(num);
+    const heartOffsets = [];
+
+    const cRose = new THREE.Color(0xff5c96);
+    const cBlush = new THREE.Color(0xffb3cf);
+    const cGold = new THREE.Color(0xffe494);
     const cOrb = new THREE.Color(o.color);
 
     for (let i = 0; i < num; i++) {
@@ -1261,171 +1623,152 @@ export class ChristmasScene3D {
       pos[i * 3 + 1] = origin.y;
       pos[i * 3 + 2] = origin.z;
 
-      const t = (i / num) * Math.PI * 2;
-      const fill = 0.45 + Math.random() * 0.6;
-      const hx = 16 * Math.pow(Math.sin(t), 3) * 0.042 * fill;
-      const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.042 * fill;
-      const hz = (Math.random() - 0.5) * 0.26 * fill;
-
-      // Orient heart to face the player!
-      const localV = new THREE.Vector3(hx, hy, hz);
+      let localV;
+      if (i < 340) {
+        // Dense shimmering 3D heart shell outline!
+        const t = (i / 340) * Math.PI * 2;
+        const shell = 0.86 + Math.random() * 0.24;
+        const hx = 16 * Math.pow(Math.sin(t), 3) * 0.036 * shell;
+        const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.036 * shell;
+        const hz = (Math.random() - 0.5) * 0.28 * Math.sin(t * 0.5 + 0.5);
+        localV = new THREE.Vector3(hx, hy, hz);
+      } else {
+        // Orbiting golden fairy stardust ribbon around the crystal heart!
+        const s = (i - 340) / 120;
+        const ang = s * Math.PI * 4;
+        const r = 0.68 + Math.sin(s * Math.PI) * 0.16;
+        localV = new THREE.Vector3(Math.cos(ang) * r, (s - 0.5) * 0.9, Math.sin(ang) * r);
+      }
       localV.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.player.yaw);
-      targets.push(localV);
+      heartOffsets.push(localV);
 
-      const c = i % 3 === 0 ? cPink : i % 3 === 1 ? cOrb : cGold;
-      col[i * 3] = c.r;
-      col[i * 3 + 1] = c.g;
-      col[i * 3 + 2] = c.b;
+      const c = i >= 340 ? cGold : (i % 3 === 0 ? cRose : i % 3 === 1 ? cBlush : cOrb);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      sizes[i] = i >= 340 ? (0.06 + Math.random() * 0.09) : (0.07 + Math.random() * 0.14);
+      phases[i] = Math.random() * Math.PI * 2;
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.PointsMaterial({
-      size: 0.25,
-      map: this.splatTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 1,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    const mat = this._createGaussianSplatMaterial(0.95);
     const points = new THREE.Points(geo, mat);
     this.scene.add(points);
-    this.splatBursts.push({ type: 'heart', points, geo, mat, origin, targets, age: 0, life: 1 });
 
-    this._notify('💖 落地小球炸成了一颗 3D 发光爱心！');
+    // Soft Pink Shockwave Halo Ring
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xff8ab8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.2, 36), ringMat);
+    ring.position.copy(origin);
+    ring.rotation.y = this.player.yaw;
+    this.scene.add(ring);
+
+    this.vfxEffects.push({
+      type: 'heart', heartObj, points, geo, mat, ring, ringMat, origin, heartOffsets, age: 0, life: 1.0
+    });
+
+    this._notify('💖 琉璃小球绽放成了一颗跳动的 3D 粉晶星光爱心！');
     this._emitAction(`orbs[${idx}].explodeHeart()`);
   }
 
-  // 3. Lift / Tuck Cozy Bed Blanket (掀被子!)
+  // ===== Other Cabin Interactions =====
+
   toggleBlanket() {
     this.state.blanketOpen = !this.state.blanketOpen;
     this.audio.playBlanket();
-    if (this.state.blanketOpen) {
-      this._notify('🛏️ 掀开被子啦！一只戴圣诞帽的瞌睡小熊躲在里面 🧸');
-    } else {
-      this._notify('🛏️ 轻轻给圣诞小熊盖好暖暖的被子啦');
-    }
+    this._notify(this.state.blanketOpen ? '🛏️ 掀开针织毛绒被！一只戴圣诞帽的绒毛小熊藏在里面 🧸' : '🛏️ 轻轻给圣诞小熊盖好毛绒被子啦');
     this._emitAction(`bed.blanket(${this.state.blanketOpen})`);
   }
 
-  // 4. Slide Desk Drawer (拉抽屉!)
   toggleDrawer(idx) {
     const d = this.drawers[idx];
     if (!d) return;
     d.open = !d.open;
     this.audio.playDrawer();
-    if (d.open) {
-      this._notify(d.desc);
-    }
+    if (d.open) this._notify(d.desc);
     this._emitAction(`desk.drawer(${idx}, ${d.open})`);
   }
 
-  // 5. Shake Christmas Tree -> Drop Golden Bells! (摇圣诞树掉铃铛!)
   shakeTree() {
-    this.treeWobble.velZ += (Math.random() > 0.5 ? 1 : -1) * 2.8;
-    this.treeWobble.velX += (Math.random() - 0.5) * 2.2;
+    this.treeWobble.velZ += (Math.random() > 0.5 ? 1 : -1) * 2.5;
+    this.treeWobble.velX += (Math.random() - 0.5) * 2.0;
     this.starPulse = 1;
     this.audio.playBellNote(Math.floor(Math.random() * 5));
 
     const bellMat = new THREE.MeshStandardMaterial({
-      color: 0xffd86b,
-      metalness: 0.78,
-      roughness: 0.2,
-      emissive: 0x6b4700,
-      emissiveIntensity: 0.35
+      color: 0xffd86b, metalness: 0.88, roughness: 0.16, emissive: 0x5c3a00, emissiveIntensity: 0.35
     });
-
-    // Drop 3 bouncing golden bells!
     for (let i = 0; i < 3; i++) {
       const bell = this._createBellMesh(bellMat, 1.15);
       const a = Math.random() * Math.PI * 2;
-      const r = 0.55 + Math.random() * 0.65;
-      bell.position.set(
-        this.treePivot.position.x + Math.cos(a) * r,
-        1.4 + Math.random() * 1.4,
-        this.treePivot.position.z + Math.sin(a) * r
-      );
+      const r = 0.55 + Math.random() * 0.6;
+      bell.position.set(this.treePivot.position.x + Math.cos(a) * r, 1.35 + Math.random() * 1.4, this.treePivot.position.z + Math.sin(a) * r);
       this.scene.add(bell);
-
-      const vel = new THREE.Vector3(Math.cos(a) * (1.2 + Math.random() * 1.2), 0.6 + Math.random() * 0.8, Math.sin(a) * (1.2 + Math.random() * 1.2));
       this.fallenBells.push({
         mesh: bell,
-        vel,
+        vel: new THREE.Vector3(Math.cos(a) * (1.1 + Math.random() * 1.1), 0.5 + Math.random() * 0.8, Math.sin(a) * (1.1 + Math.random() * 1.1)),
         rotVel: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5),
         bounces: 0,
         note: (this.fallenBells.length + i) % 5
       });
-
-      // Keep total bells tidy (max 24)
-      if (this.fallenBells.length > 24) {
-        const old = this.fallenBells.shift();
-        this.scene.remove(old.mesh);
-      }
+      if (this.fallenBells.length > 24) this.scene.remove(this.fallenBells.shift().mesh);
     }
-
-    this._notify('🎄 哗啦啦~ 摇晃圣诞树掉落了金色小铃铛！');
+    this._notify('🎄 摇晃雪松圣诞树，金色铃铛叮咚掉落啦！');
     this._emitAction('tree.shake()');
   }
 
-  // 6. Toggle Full-Cabin Zero-Gravity! (全舱失重!)
   setZeroG(enabled) {
     this.state.zeroG = Boolean(enabled);
     this.audio.playZeroG(this.state.zeroG);
-    this.zeroGRingMat.color.setHex(this.state.zeroG ? 0x5ef2ff : 0xffb347);
+    this.zeroGRingMat.color.setHex(this.state.zeroG ? 0x62f2ff : 0xffd27d);
+    this.zeroGRingMat.emissive.setHex(this.state.zeroG ? 0x3ad5ff : 0xffaa3b);
 
     if (this.state.zeroG) {
       for (const f of this.floatables) {
-        if (!f.active) continue;
-        if (f.canFloatFn && !f.canFloatFn()) continue;
-        f.vel.set((Math.random() - 0.5) * 0.9, 0.55 + Math.random() * 0.75, (Math.random() - 0.5) * 0.9);
-        f.rotVel.set((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2);
+        if (!f.active || (f.canFloatFn && !f.canFloatFn())) continue;
+        f.vel.set((Math.random() - 0.5) * 0.85, 0.55 + Math.random() * 0.7, (Math.random() - 0.5) * 0.85);
+        f.rotVel.set((Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.1, (Math.random() - 0.5) * 1.1);
       }
       for (const b of this.fallenBells) {
-        b.vel.set((Math.random() - 0.5) * 1.1, 0.7 + Math.random() * 0.8, (Math.random() - 0.5) * 1.1);
+        b.vel.set((Math.random() - 0.5) * 1.0, 0.65 + Math.random() * 0.75, (Math.random() - 0.5) * 1.0);
       }
-      this._notify('🪐 已开启「全舱失重」！礼盒、小球、抱枕、铃铛全部漂浮起来啦！');
+      this._notify('🪐 全舱失重已开启！舱内礼盒、琉璃球、抱枕与铃铛全部失重漂浮！');
     } else {
-      this._notify('⬇️ 重力已恢复，舱内物品缓缓落回地面');
+      this._notify('⬇️ 重力已恢复，舱内物品轻轻落回原位');
     }
     if (this.callbacks.onStateChange) this.callbacks.onStateChange();
     return this.state.zeroG;
   }
 
-  // 7. Fly Through Viewport Into Deep Space / Return to Cabin! (穿舷窗飞到深空看地球和月球!)
   toggleSpacewalk(forceSpace) {
     const goSpace = forceSpace !== undefined ? Boolean(forceSpace) : !this.state.inSpace;
     this.state.inSpace = goSpace;
     this.audio.playSpaceTransition(goSpace);
-
     if (goSpace) {
-      // Smoothly position right outside the viewport facing Earth & Moon!
       this.player.pos.set(0, 1.8, -10.2);
       this.player.vel.set(0, 0, -2.5);
       this.player.yaw = 0.25;
       this.player.pitch = 0.06;
-      this._notify('🚀 已穿过舷窗进入深空！自由飞向蔚蓝地球与月球，回头还能看圣诞飞船！');
+      this._notify('🚀 已穿过舷窗进入深空！自由飞向蔚蓝地球与月球吧！');
     } else {
       this.player.pos.set(-0.2, 0, 2.8);
       this.player.vel.set(0, 0, 0);
       this.player.vy = 0;
       this.player.onGround = true;
-      this.player.yaw = -0.06;
+      this.player.yaw = -0.05;
       this.player.pitch = 0.03;
       this._notify('🏠 已返回温暖的琥珀圣诞生活舱');
     }
     if (this.callbacks.onStateChange) this.callbacks.onStateChange();
   }
 
-  // ===== Additional Controls & VibeCode API =====
-
   setPreset(name) {
     const p = this.presets[name];
     if (!p) return false;
     this.state.preset = name;
     this.state.lightMode = p.lightMode;
-    this.renderer.toneMappingExposure = p.exposure;
+    this.bloomPass.strength = p.bloomStrength;
     return true;
   }
 
@@ -1435,30 +1778,21 @@ export class ChristmasScene3D {
     return true;
   }
 
-  setMoveInput(x, y) {
-    this.player.joy.x = Math.max(-1, Math.min(1, x));
-    this.player.joy.y = Math.max(-1, Math.min(1, y));
-  }
-
-  setVerticalInput(v) {
-    this.player.vertInput = Math.max(-1, Math.min(1, v));
-  }
+  setMoveInput(x, y) { this.player.joy.x = Math.max(-1, Math.min(1, x)); this.player.joy.y = Math.max(-1, Math.min(1, y)); }
+  setVerticalInput(v) { this.player.vertInput = Math.max(-1, Math.min(1, v)); }
 
   jump() {
     if (this.state.inSpace || this.state.zeroG) return;
     if (this.player.onGround) {
-      this.player.vy = 5.2;
+      this.player.vy = 5.0;
       this.player.onGround = false;
       this.audio.playJump();
     }
   }
 
   togglePointerLock() {
-    if (document.pointerLockElement === this.canvas) {
-      document.exitPointerLock();
-    } else if (this.canvas.requestPointerLock) {
-      this.canvas.requestPointerLock();
-    }
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+    else if (this.canvas.requestPointerLock) this.canvas.requestPointerLock();
   }
 
   triggerSanta() {
@@ -1470,17 +1804,14 @@ export class ChristmasScene3D {
   }
 
   popAllParty() {
-    // Fun VibeCode command: shake tree + zeroG + pop orbs!
     this.setZeroG(true);
     this.shakeTree();
     this.floorOrbs.forEach((o, i) => {
-      if (!o.popped) setTimeout(() => this._popFloorOrbToHeart(i), i * 160);
+      if (!o.popped) setTimeout(() => this._popFloorOrbToHeart(i), i * 180);
     });
   }
 
-  triggerCenterAction() {
-    this._interactAtNDC(0, 0);
-  }
+  triggerCenterAction() { this._interactAtNDC(0, 0); }
 
   _getInteractiveTargets() {
     return [
@@ -1489,8 +1820,8 @@ export class ChristmasScene3D {
       this.viewportMembrane,
       this.moonMesh,
       ...this.drawers.map((d) => d.group),
-      ...this.gifts.filter((g) => !g.opened).map((g) => g.group),
-      ...this.floorOrbs.filter((o) => !o.popped).map((o) => o.mesh)
+      ...this.gifts.filter((g) => !g.opened && g.charging === 0).map((g) => g.group),
+      ...this.floorOrbs.filter((o) => !o.popped).map((o) => o.group)
     ];
   }
 
@@ -1502,39 +1833,25 @@ export class ChristmasScene3D {
 
     const hit = hits[0];
     const kind = hit.object.userData.interactive;
-
-    if (kind === 'gift') {
-      this._triggerGiftGaussianUnbox(hit.object.userData.giftIndex);
-    } else if (kind === 'orb') {
-      this._popFloorOrbToHeart(hit.object.userData.orbIndex);
-    } else if (kind === 'blanket') {
-      this.toggleBlanket();
-    } else if (kind === 'drawer') {
-      this.toggleDrawer(hit.object.userData.drawerIndex);
-    } else if (kind === 'tree') {
-      this.shakeTree();
-    } else if (kind === 'viewport') {
-      this.toggleSpacewalk(!this.state.inSpace);
-    } else if (kind === 'moon') {
-      this.triggerSanta();
-    }
+    if (kind === 'gift') this._startGiftUnbox(hit.object.userData.giftIndex);
+    else if (kind === 'orb') this._popFloorOrbToHeart(hit.object.userData.orbIndex);
+    else if (kind === 'blanket') this.toggleBlanket();
+    else if (kind === 'drawer') this.toggleDrawer(hit.object.userData.drawerIndex);
+    else if (kind === 'tree') this.shakeTree();
+    else if (kind === 'viewport') this.toggleSpacewalk(!this.state.inSpace);
+    else if (kind === 'moon') this.triggerSanta();
   }
 
-  _notify(msg) {
-    if (this.callbacks.onToast) this.callbacks.onToast(msg);
-  }
-
-  _emitAction(codeStr) {
-    if (this.callbacks.onAction) this.callbacks.onAction(codeStr);
-  }
-
-  // ===== Event Binding =====
+  _notify(msg) { if (this.callbacks.onToast) this.callbacks.onToast(msg); }
+  _emitAction(codeStr) { if (this.callbacks.onAction) this.callbacks.onAction(codeStr); }
 
   _bindEvents() {
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.composer.setSize(window.innerWidth, window.innerHeight);
+      this.bloomPass.setSize(window.innerWidth, window.innerHeight);
     });
 
     const onKey = (e, down) => {
@@ -1546,10 +1863,7 @@ export class ChristmasScene3D {
       if (k === 'a' || e.key === 'ArrowLeft') this.player.keys.a = down;
       if (k === 'd' || e.key === 'ArrowRight') this.player.keys.d = down;
       if (e.code === 'Space') {
-        if (down) {
-          e.preventDefault();
-          if (!this.state.inSpace && !this.state.zeroG) this.jump();
-        }
+        if (down) { e.preventDefault(); if (!this.state.inSpace && !this.state.zeroG) this.jump(); }
         this.player.keys.up = down;
       }
       if (e.key === 'Shift' || k === 'q') this.player.keys.down = down;
@@ -1557,9 +1871,7 @@ export class ChristmasScene3D {
     };
     window.addEventListener('keydown', (e) => onKey(e, true));
     window.addEventListener('keyup', (e) => onKey(e, false));
-    window.addEventListener('blur', () => {
-      this.player.keys = { w: false, a: false, s: false, d: false, up: false, down: false };
-    });
+    window.addEventListener('blur', () => { this.player.keys = { w: false, a: false, s: false, d: false, up: false, down: false }; });
 
     document.addEventListener('pointerlockchange', () => {
       this.state.pointerLocked = document.pointerLockElement === this.canvas;
@@ -1567,17 +1879,8 @@ export class ChristmasScene3D {
     });
 
     this.canvas.addEventListener('pointerdown', (e) => {
-      if (this.state.pointerLocked) {
-        this._interactAtNDC(0, 0);
-        return;
-      }
-      this.dragState.active = true;
-      this.dragState.pointerId = e.pointerId;
-      this.dragState.startX = e.clientX;
-      this.dragState.startY = e.clientY;
-      this.dragState.lastX = e.clientX;
-      this.dragState.lastY = e.clientY;
-      this.dragState.moved = false;
+      if (this.state.pointerLocked) { this._interactAtNDC(0, 0); return; }
+      this.dragState = { active: true, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
       this.canvas.setPointerCapture(e.pointerId);
     });
 
@@ -1592,9 +1895,7 @@ export class ChristmasScene3D {
       const dy = e.clientY - this.dragState.lastY;
       this.dragState.lastX = e.clientX;
       this.dragState.lastY = e.clientY;
-      if (Math.hypot(e.clientX - this.dragState.startX, e.clientY - this.dragState.startY) > 6) {
-        this.dragState.moved = true;
-      }
+      if (Math.hypot(e.clientX - this.dragState.startX, e.clientY - this.dragState.startY) > 6) this.dragState.moved = true;
       const sens = e.pointerType === 'touch' ? 0.0042 : 0.0032;
       this.player.yaw -= dx * sens;
       this.player.pitch = Math.max(-1.25, Math.min(1.25, this.player.pitch - dy * sens));
@@ -1606,9 +1907,7 @@ export class ChristmasScene3D {
       try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
       if (!this.dragState.moved) {
         const rect = this.canvas.getBoundingClientRect();
-        const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        this._interactAtNDC(ndcX, ndcY);
+        this._interactAtNDC(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       }
     };
     this.canvas.addEventListener('pointerup', endDrag);
@@ -1626,10 +1925,10 @@ export class ChristmasScene3D {
     this._updateEnvironment(dt);
     this._updateCabinProps(dt);
     this._updateFloatablesAndBells(dt);
-    this._updateBurstsAndCollectibles(dt);
+    this._updateVFXAndCollectibles(dt);
     this._updateHoverHint(dt);
 
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 
   _updatePlayer(dt) {
@@ -1637,31 +1936,19 @@ export class ChristmasScene3D {
     let moveR = (this.player.keys.d ? 1 : 0) - (this.player.keys.a ? 1 : 0) + this.player.joy.x;
     const len = Math.hypot(moveF, moveR);
     if (len > 1) { moveF /= len; moveR /= len; }
-
     const vert = (this.player.keys.up ? 1 : 0) - (this.player.keys.down ? 1 : 0) + this.player.vertInput;
 
     if (this.state.inSpace) {
-      // Smooth 3D Deep-Space Flight!
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      const targetVel = new THREE.Vector3()
-        .addScaledVector(forward, moveF * this.player.spaceSpeed)
-        .addScaledVector(right, moveR * this.player.spaceSpeed);
+      const targetVel = new THREE.Vector3().addScaledVector(forward, moveF * this.player.spaceSpeed).addScaledVector(right, moveR * this.player.spaceSpeed);
       targetVel.y += vert * 5.0;
-
       this.player.vel.lerp(targetVel, Math.min(1, dt * 3.8));
       this.player.pos.addScaledVector(this.player.vel, dt);
-
-      // Keep inside grand deep-space sightseeing sphere
       const dist = this.player.pos.length();
       if (dist > 62) this.player.pos.multiplyScalar(62 / dist);
 
-      // Fly back through the giant panoramic viewport to re-enter the cabin!
-      if (
-        this.player.pos.z > -5.15 && this.player.pos.z < 5.0 &&
-        Math.abs(this.player.pos.x) < 4.1 &&
-        this.player.pos.y > -0.2 && this.player.pos.y < 3.6
-      ) {
+      if (this.player.pos.z > -5.15 && this.player.pos.z < 5.0 && Math.abs(this.player.pos.x) < 4.0 && this.player.pos.y > -0.2 && this.player.pos.y < 3.5) {
         this.state.inSpace = false;
         this.audio.playSpaceTransition(false);
         this._notify('🏠 欢迎飞回暖琥珀圣诞生活舱！');
@@ -1671,89 +1958,60 @@ export class ChristmasScene3D {
       return;
     }
 
-    // Inside Cabin Movement (Walk or Buoyant Zero-G Float)
     const sinY = Math.sin(this.player.yaw);
     const cosY = Math.cos(this.player.yaw);
     const spd = this.state.zeroG ? 3.8 : this.player.moveSpeed;
-    const targetVx = (-sinY * moveF + cosY * moveR) * spd;
-    const targetVz = (-cosY * moveF - sinY * moveR) * spd;
-
     const accel = Math.min(1, dt * (this.state.zeroG ? 4.5 : 11));
-    this.player.vel.x += (targetVx - this.player.vel.x) * accel;
-    this.player.vel.z += (targetVz - this.player.vel.z) * accel;
-
+    this.player.vel.x += ((-sinY * moveF + cosY * moveR) * spd - this.player.vel.x) * accel;
+    this.player.vel.z += ((-cosY * moveF - sinY * moveR) * spd - this.player.vel.z) * accel;
     this.player.pos.x += this.player.vel.x * dt;
     this.player.pos.z += this.player.vel.z * dt;
 
-    // Cabin Wall Collisions — EXCEPT front viewport opening lets you walk straight into deep space!
-    const inViewportCorridor = Math.abs(this.player.pos.x) < 3.9;
-    this.player.pos.x = Math.max(-4.55, Math.min(4.55, this.player.pos.x));
-    this.player.pos.z = Math.min(4.7, this.player.pos.z);
+    const inViewportCorridor = Math.abs(this.player.pos.x) < 3.85;
+    this.player.pos.x = Math.max(-4.4, Math.min(4.4, this.player.pos.x));
+    this.player.pos.z = Math.min(4.65, this.player.pos.z);
 
     if (!inViewportCorridor) {
-      this.player.pos.z = Math.max(-4.75, this.player.pos.z);
+      this.player.pos.z = Math.max(-4.7, this.player.pos.z);
     } else if (this.player.pos.z < -5.35) {
-      // Crossed through the panoramic viewport energy shield into Deep Space!
       this.state.inSpace = true;
       this.player.vel.z = -3.2;
       this.audio.playSpaceTransition(true);
-      this._notify('🚀 穿过全景舷窗！你已进入深空，自由飞向地球与月球吧！');
+      this._notify('🚀 穿过全景舷窗！你已进入深空，自由飞向地球与月球！');
       if (this.callbacks.onStateChange) this.callbacks.onStateChange();
     }
 
-    // Soft furniture keep-out (Tree, Bed, Desk)
     const pushOut = (cx, cz, r) => {
-      const dx = this.player.pos.x - cx;
-      const dz = this.player.pos.z - cz;
+      const dx = this.player.pos.x - cx, dz = this.player.pos.z - cz;
       const d = Math.hypot(dx, dz);
-      if (d < r && d > 0.001) {
-        this.player.pos.x = cx + (dx / d) * r;
-        this.player.pos.z = cz + (dz / d) * r;
-      }
+      if (d < r && d > 0.001) { this.player.pos.x = cx + (dx / d) * r; this.player.pos.z = cz + (dz / d) * r; }
     };
-    pushOut(2.9, -3.15, 1.35);  // Tree
-    pushOut(-3.65, -0.55, 1.6); // Bed
-    pushOut(4.15, 1.55, 1.2);   // Desk
+    pushOut(2.92, -3.05, 1.32);
+    pushOut(-3.55, -0.55, 1.62);
+    pushOut(4.1, 1.55, 1.25);
 
-    // Vertical Physics inside Cabin
     if (this.state.zeroG) {
       this.player.vy += (vert * 3.5 - this.player.vy * 2.2) * dt;
-      this.player.pos.y += this.player.vy * dt + Math.sin(this.time * 1.6) * 0.08 * dt;
-      this.player.pos.y = Math.max(0.25, Math.min(1.9, this.player.pos.y));
+      this.player.pos.y = Math.max(0.25, Math.min(1.85, this.player.pos.y + this.player.vy * dt + Math.sin(this.time * 1.6) * 0.08 * dt));
       this.player.onGround = false;
-    } else {
-      if (!this.player.onGround || this.player.vy > 0 || this.player.pos.y > 0) {
-        this.player.vy -= 15.0 * dt;
-        this.player.pos.y += this.player.vy * dt;
-        if (this.player.pos.y <= 0) {
-          this.player.pos.y = 0;
-          this.player.vy = 0;
-          this.player.onGround = true;
-        }
-      }
+    } else if (!this.player.onGround || this.player.vy > 0 || this.player.pos.y > 0) {
+      this.player.vy -= 15.0 * dt;
+      this.player.pos.y += this.player.vy * dt;
+      if (this.player.pos.y <= 0) { this.player.pos.y = 0; this.player.vy = 0; this.player.onGround = true; }
     }
 
     const horizSpeed = Math.hypot(this.player.vel.x, this.player.vel.z);
     if (horizSpeed > 0.4 && this.player.onGround && !this.state.zeroG) {
       this.player.bobPhase += dt * horizSpeed * 2.2;
       this.player.stepDist += horizSpeed * dt;
-      if (this.player.stepDist > 1.35) {
-        this.player.stepDist = 0;
-        this.audio.playFootstep();
-      }
+      if (this.player.stepDist > 1.35) { this.player.stepDist = 0; this.audio.playFootstep(); }
     }
-
     this._syncCamera(dt, horizSpeed);
   }
 
   _syncCamera(dt, horizSpeed) {
     const bobAmt = (!this.state.inSpace && !this.state.zeroG && this.player.onGround) ? Math.min(1, horizSpeed / 4) : 0;
-    const bobY = Math.sin(this.player.bobPhase) * 0.045 * bobAmt;
-    this.camera.position.set(
-      this.player.pos.x,
-      this.player.pos.y + this.player.eyeHeight + bobY,
-      this.player.pos.z
-    );
+    this.camera.position.set(this.player.pos.x, this.player.pos.y + this.player.eyeHeight + Math.sin(this.player.bobPhase) * 0.04 * bobAmt, this.player.pos.z);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.y = this.player.yaw;
     this.camera.rotation.x = this.player.pitch;
@@ -1762,91 +2020,132 @@ export class ChristmasScene3D {
   _updateEnvironment(dt) {
     const p = this.presets[this.state.preset];
     const k = Math.min(1, dt * 2.5);
-    this.amberStripMat.color.lerp(p.cabinGlow, k);
+    this.amberStripMat.emissive.lerp(p.cabinGlow, k);
     this.cabinMainLight.color.lerp(p.cabinGlow, k);
     this.hemiLight.color.lerp(p.hemiSky, k);
     this.hemiLight.groundColor.lerp(p.hemiGround, k);
 
-    // Rotate Earth, Clouds & Orbit Moon gracefully!
     this.earthMesh.rotation.y += dt * 0.045;
     this.earthClouds.rotation.y += dt * 0.068;
     this.moonPivot.rotation.y = Math.sin(this.time * 0.06) * 0.25;
     this.moonMesh.rotation.y += dt * 0.08;
     this.starField.rotation.y += dt * 0.002;
 
-    // Gentle floating warm dust motes inside cabin
+    // Gentle warm dust motes
     const mp = this.ambientMotes.geometry.attributes.position;
     for (let i = 0; i < this.moteMeta.length; i++) {
       const m = this.moteMeta[i];
       let y = mp.getY(i) + (this.state.zeroG ? 0.22 : 0.05) * m.spd * dt;
-      let x = mp.getX(i) + Math.sin(this.time * 0.8 + m.phase) * 0.06 * dt;
-      if (y > 3.85) y = 0.2;
+      let x = mp.getX(i) + Math.sin(this.time * 0.8 + m.phase) * 0.05 * dt;
+      if (y > 3.7) y = 0.2;
       mp.setXYZ(i, x, y, mp.getZ(i));
     }
     mp.needsUpdate = true;
 
-    // Space Santa sleigh flying between Earth & Cabin Viewport!
+    // Rising Cocoa Steam Wisps
+    if (Math.random() < dt * 3.5 && this.cocoaMug) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.glowTex, color: 0xfff3e0, transparent: true, opacity: 0.26, depthWrite: false })
+      );
+      sp.position.copy(this.cocoaMug.position).add(new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.14, (Math.random() - 0.5) * 0.05));
+      sp.scale.set(0.14, 0.14, 1);
+      this.scene.add(sp);
+      this.steamWisps.push({ sprite: sp, life: 1.0 });
+    }
+    for (let i = this.steamWisps.length - 1; i >= 0; i--) {
+      const s = this.steamWisps[i];
+      s.life -= dt * 0.65;
+      s.sprite.position.y += dt * 0.28;
+      s.sprite.position.x += Math.sin(this.time * 3 + i) * 0.04 * dt;
+      s.sprite.scale.addScalar(dt * 0.16);
+      s.sprite.material.opacity = Math.max(0, s.life * 0.25);
+      if (s.life <= 0) { this.scene.remove(s.sprite); s.sprite.material.dispose(); this.steamWisps.splice(i, 1); }
+    }
+
     if (this.santaState.active) {
       this.santaState.progress += dt * 0.1;
       const t = this.santaState.progress;
-      this.santaGroup.position.set(
-        -22 + t * 44,
-        3.5 + Math.sin(t * Math.PI * 2) * 2.0,
-        -14 - Math.sin(t * Math.PI) * 5
-      );
-      this.santaGroup.rotation.y = 0;
-      if (t >= 1) {
-        this.santaState.active = false;
-        this.santaGroup.visible = false;
-      }
+      this.santaGroup.position.set(-22 + t * 44, 3.5 + Math.sin(t * Math.PI * 2) * 2.0, -14 - Math.sin(t * Math.PI) * 5);
+      if (t >= 1) { this.santaState.active = false; this.santaGroup.visible = false; }
     }
   }
 
   _updateCabinProps(dt) {
-    // Christmas Tree Spring Wobble!
-    const spX = -32 * this.treeWobble.angleX - 4.2 * this.treeWobble.velX;
-    const spZ = -32 * this.treeWobble.angleZ - 4.2 * this.treeWobble.velZ;
-    this.treeWobble.velX += spX * dt;
-    this.treeWobble.velZ += spZ * dt;
+    // Tree spring wobble
+    this.treeWobble.velX += (-32 * this.treeWobble.angleX - 4.2 * this.treeWobble.velX) * dt;
+    this.treeWobble.velZ += (-32 * this.treeWobble.angleZ - 4.2 * this.treeWobble.velZ) * dt;
     this.treeWobble.angleX += this.treeWobble.velX * dt;
     this.treeWobble.angleZ += this.treeWobble.velZ * dt;
     this.treePivot.rotation.x = this.treeWobble.angleX;
     this.treePivot.rotation.z = this.treeWobble.angleZ;
 
-    // Tree Fairy Lights & Smiling Star
+    // Fairy Lights
     const palette = this.lightPalettes[this.state.lightMode] || this.lightPalettes.warm;
     for (const lt of this.treeLights) {
       const hex = palette[lt.idx % palette.length];
       lt.mat.color.setHex(hex);
-      lt.halo.material.color.setHex(hex);
-      const pulse = 0.45 + 0.55 * Math.sin(this.time * 3.0 + lt.phase);
-      lt.halo.material.opacity = 0.25 + pulse * 0.68;
+      lt.mat.emissive.setHex(hex);
+      lt.mat.emissiveIntensity = 1.1 + 1.4 * (0.5 + 0.5 * Math.sin(this.time * 3.0 + lt.phase));
     }
     if (this.starPulse > 0) this.starPulse = Math.max(0, this.starPulse - dt * 1.4);
-    this.starGroup.rotation.y = this.time * 0.8;
-    this.starGroup.scale.setScalar(1 + Math.sin(this.time * 3.5) * 0.05 + this.starPulse * 0.3);
+    this.starGroup.rotation.y = this.time * 0.75;
+    this.starGroup.scale.setScalar(1 + Math.sin(this.time * 3.5) * 0.05 + this.starPulse * 0.28);
 
-    // Bed Blanket Smooth Lift/Tuck Animation!
+    // Realistic Wave-Curling Draped Quilt Blanket Lift Animation! (掀被子!)
     const targetB = this.state.blanketOpen ? 1 : 0;
-    this.blanketProgress += (targetB - this.blanketProgress) * Math.min(1, dt * 6.5);
-    this.blanketPivot.rotation.x = this.blanketProgress * 2.15;
-    this.blanketPivot.position.y = 0.72 + Math.sin(this.blanketProgress * Math.PI) * 0.18;
+    const prevB = this.blanketProgress;
+    this.blanketProgress += (targetB - this.blanketProgress) * Math.min(1, dt * 6.0);
+    if (Math.abs(this.blanketProgress - prevB) > 0.0005) {
+      const qp = this.blanketMesh.geometry.attributes.position;
+      const b = this.blanketProgress;
+      for (let i = 0; i < qp.count; i++) {
+        const bx = this.blanketBasePos[i * 3];
+        const by = this.blanketBasePos[i * 3 + 1];
+        const bz = this.blanketBasePos[i * 3 + 2]; // [-1.125 (head) -> +1.125 (foot)]
+        const u = (1.125 - bz) / 2.25; // 1 at pillow end, 0 at foot end
+        const lift = Math.pow(u, 1.35) * b;
+        // Fold back smoothly toward foot of bed with billowing wave arch!
+        const newZ = bz + lift * 1.65;
+        const newY = by + Math.sin(lift * Math.PI) * 0.58 + lift * 0.24;
+        const newX = bx * (1 - lift * 0.08);
+        qp.setXYZ(i, newX, newY, newZ);
+      }
+      qp.needsUpdate = true;
+      this.blanketMesh.geometry.computeVertexNormals();
+    }
 
-    // Sliding Desk Drawers Animation!
+    // Sliding Desk Drawers
     for (const d of this.drawers) {
-      const targetZ = d.open ? 0.52 : 0;
-      d.zOffset += (targetZ - d.zOffset) * Math.min(1, dt * 9);
+      d.zOffset += ((d.open ? 0.52 : 0) - d.zOffset) * Math.min(1, dt * 9);
       d.group.position.z = d.zOffset;
     }
 
-    // Floor Orb Respawn Timer
+    // Gift anticipation squash & charge-up before Gaussian detonation!
+    for (let i = 0; i < this.gifts.length; i++) {
+      const g = this.gifts[i];
+      if (g.charging > 0) {
+        g.charging += dt;
+        const t = Math.min(1, g.charging / 0.24);
+        const swell = 1 + Math.sin(t * Math.PI * 1.5) * 0.16;
+        g.group.scale.set(swell, 1 - t * 0.16 + swell * 0.12, swell);
+        g.boxMat.emissive.setHex(g.ribbon);
+        g.boxMat.emissiveIntensity = t * 2.2;
+        if (g.charging >= 0.24) {
+          g.group.scale.setScalar(1);
+          g.boxMat.emissiveIntensity = 0;
+          this._detonateGiftGaussian(i);
+        }
+      }
+    }
+
+    // Floor Orb Respawn
     for (const o of this.floorOrbs) {
       if (o.popped) {
         o.respawnTimer -= dt;
         if (o.respawnTimer <= 0) {
           o.popped = false;
-          o.mesh.visible = true;
-          o.mesh.position.copy(o.floatRef.homePos);
+          o.group.visible = true;
+          o.group.position.copy(o.floatRef.homePos);
           o.floatRef.active = true;
         }
       }
@@ -1854,32 +2153,18 @@ export class ChristmasScene3D {
   }
 
   _updateFloatablesAndBells(dt) {
-    // 1. Registered Cabin Floatables (Gifts, Orbs, Pillows, Cocoa Mug, Bed Bear)
     for (const f of this.floatables) {
       if (!f.active) continue;
       const canFloat = !f.canFloatFn || f.canFloatFn();
-
       if (this.state.zeroG && canFloat) {
         f.obj.position.addScaledVector(f.vel, dt);
         f.obj.rotation.x += f.rotVel.x * dt;
         f.obj.rotation.y += f.rotVel.y * dt;
         f.obj.rotation.z += f.rotVel.z * dt;
-
-        // Soft bounce inside cabin volume
-        if (f.obj.position.x < -4.3 || f.obj.position.x > 4.3) {
-          f.vel.x *= -0.88;
-          f.obj.position.x = Math.max(-4.3, Math.min(4.3, f.obj.position.x));
-        }
-        if (f.obj.position.z < -4.4 || f.obj.position.z > 4.4) {
-          f.vel.z *= -0.88;
-          f.obj.position.z = Math.max(-4.4, Math.min(4.4, f.obj.position.z));
-        }
-        if (f.obj.position.y < 0.35 || f.obj.position.y > 3.55) {
-          f.vel.y *= -0.88;
-          f.obj.position.y = Math.max(0.35, Math.min(3.55, f.obj.position.y));
-        }
+        if (Math.abs(f.obj.position.x) > 4.2) { f.vel.x *= -0.88; f.obj.position.x = Math.sign(f.obj.position.x) * 4.2; }
+        if (Math.abs(f.obj.position.z) > 4.3) { f.vel.z *= -0.88; f.obj.position.z = Math.sign(f.obj.position.z) * 4.3; }
+        if (f.obj.position.y < 0.35 || f.obj.position.y > 3.45) { f.vel.y *= -0.88; f.obj.position.y = Math.max(0.35, Math.min(3.45, f.obj.position.y)); }
       } else {
-        // Gently return to home position & orientation under gravity
         f.obj.position.lerp(f.homePos, Math.min(1, dt * 4.2));
         f.obj.rotation.x += (f.homeRot.x - f.obj.rotation.x) * Math.min(1, dt * 4.5);
         f.obj.rotation.y += (f.homeRot.y - f.obj.rotation.y) * Math.min(1, dt * 4.5);
@@ -1887,102 +2172,145 @@ export class ChristmasScene3D {
       }
     }
 
-    // 2. Fallen Golden Bells from Christmas Tree (Bounce under gravity, Float in Zero-G!)
     for (const b of this.fallenBells) {
       if (this.state.zeroG) {
         b.mesh.position.addScaledVector(b.vel, dt);
         b.mesh.rotation.x += b.rotVel.x * 0.4 * dt;
         b.mesh.rotation.y += b.rotVel.y * 0.4 * dt;
-        if (Math.abs(b.mesh.position.x) > 4.4) b.vel.x *= -0.85;
-        if (Math.abs(b.mesh.position.z) > 4.5) b.vel.z *= -0.85;
-        if (b.mesh.position.y < 0.2 || b.mesh.position.y > 3.6) b.vel.y *= -0.85;
-      } else {
-        if (b.mesh.position.y > 0.14 || Math.abs(b.vel.y) > 0.1) {
-          b.vel.y -= 12.5 * dt;
-          b.mesh.position.addScaledVector(b.vel, dt);
-          b.mesh.rotation.x += b.rotVel.x * dt;
-          b.mesh.rotation.z += b.rotVel.z * dt;
-          if (b.mesh.position.y <= 0.14) {
-            b.mesh.position.y = 0.14;
-            if (Math.abs(b.vel.y) > 1.2 && b.bounces < 3) {
-              this.audio.playBellNote(b.note);
-            }
-            b.bounces++;
-            b.vel.y = -b.vel.y * 0.45;
-            b.vel.x *= 0.65;
-            b.vel.z *= 0.65;
-            if (Math.abs(b.vel.y) < 0.3) b.vel.set(0, 0, 0);
-          }
+        if (Math.abs(b.mesh.position.x) > 4.2) b.vel.x *= -0.85;
+        if (Math.abs(b.mesh.position.z) > 4.3) b.vel.z *= -0.85;
+        if (b.mesh.position.y < 0.2 || b.mesh.position.y > 3.5) b.vel.y *= -0.85;
+      } else if (b.mesh.position.y > 0.14 || Math.abs(b.vel.y) > 0.1) {
+        b.vel.y -= 12.5 * dt;
+        b.mesh.position.addScaledVector(b.vel, dt);
+        b.mesh.rotation.x += b.rotVel.x * dt;
+        b.mesh.rotation.z += b.rotVel.z * dt;
+        if (b.mesh.position.y <= 0.14) {
+          b.mesh.position.y = 0.14;
+          if (Math.abs(b.vel.y) > 1.2 && b.bounces < 3) this.audio.playBellNote(b.note);
+          b.bounces++;
+          b.vel.y = -b.vel.y * 0.45;
+          b.vel.x *= 0.65; b.vel.z *= 0.65;
+          if (Math.abs(b.vel.y) < 0.3) b.vel.set(0, 0, 0);
         }
       }
     }
   }
 
-  _updateBurstsAndCollectibles(dt) {
-    // Gaussian Splat Explosions & 3D Floating Heart Clouds
-    for (let i = this.splatBursts.length - 1; i >= 0; i--) {
-      const b = this.splatBursts[i];
-      const p = b.geo.attributes.position;
+  _updateVFXAndCollectibles(dt) {
+    // Dynamic Flash Point Lights
+    for (let i = this.flashLights.length - 1; i >= 0; i--) {
+      const fl = this.flashLights[i];
+      fl.life -= dt * 2.2;
+      fl.light.intensity = Math.max(0, fl.life * fl.life * fl.maxI);
+      if (fl.life <= 0) { this.scene.remove(fl.light); this.flashLights.splice(i, 1); }
+    }
 
-      if (b.type === 'gaussian') {
-        b.life -= dt * 0.48;
-        for (let j = 0; j < b.vels.length; j++) {
-          const v = b.vels[j];
-          v.multiplyScalar(0.965);
-          if (!this.state.zeroG) v.y -= 1.2 * dt;
-          // Silky vortex swirl
+    // Shader Gaussian Splat Bursts & Sculpted 3D Crystal Hearts
+    for (let i = this.vfxEffects.length - 1; i >= 0; i--) {
+      const fx = this.vfxEffects[i];
+      fx.age += dt;
+      fx.mat.uniforms.uTime.value = this.time;
+
+      if (fx.type === 'gaussian') {
+        fx.life -= dt * 0.42;
+        const p = fx.geo.attributes.position;
+        for (let j = 0; j < fx.vels.length; j++) {
+          const v = fx.vels[j];
+          v.multiplyScalar(0.958);
+          if (!this.state.zeroG) v.y -= 0.75 * dt;
           const vx = v.x;
-          v.x = vx * Math.cos(dt * b.swirl) - v.z * Math.sin(dt * b.swirl);
-          v.z = vx * Math.sin(dt * b.swirl) + v.z * Math.cos(dt * b.swirl);
+          v.x = vx * Math.cos(dt * 1.4) - v.z * Math.sin(dt * 1.4);
+          v.z = vx * Math.sin(dt * 1.4) + v.z * Math.cos(dt * 1.4);
           p.setXYZ(j, p.getX(j) + v.x * dt, p.getY(j) + v.y * dt, p.getZ(j) + v.z * dt);
         }
         p.needsUpdate = true;
-        b.mat.opacity = Math.max(0, b.life);
-      } else if (b.type === 'heart') {
-        b.age += dt;
-        b.life -= dt * 0.28;
-        const expand = 1 - Math.pow(1 - Math.min(1, b.age * 2.4), 3);
-        const pulse = 1 + Math.sin(b.age * 6) * 0.06;
-        const liftY = b.age * 0.48;
-        for (let j = 0; j < b.targets.length; j++) {
-          const tv = b.targets[j];
+        fx.mat.uniforms.uOpacity.value = Math.max(0, Math.min(1, fx.life * 1.3));
+
+        // Shockwave halo expansion
+        fx.ring.scale.setScalar(1 + fx.age * 7.5);
+        fx.ringMat.opacity = Math.max(0, (1 - fx.age * 1.8) * 0.9);
+
+        // 3D Metallic Confetti
+        for (const cf of fx.confetti) {
+          cf.vel.multiplyScalar(0.975);
+          if (!this.state.zeroG) cf.vel.y -= 2.2 * dt;
+          cf.mesh.position.addScaledVector(cf.vel, dt);
+          if (cf.mesh.position.y < 0.06) { cf.mesh.position.y = 0.06; cf.vel.multiplyScalar(0.3); }
+          cf.mesh.rotation.x += cf.rot.x * dt;
+          cf.mesh.rotation.y += cf.rot.y * dt;
+          cf.mat.opacity = Math.max(0, fx.life);
+          cf.mat.transparent = true;
+        }
+
+        if (fx.life <= 0) {
+          this.scene.remove(fx.points, fx.ring);
+          fx.geo.dispose(); fx.mat.dispose();
+          fx.ring.geometry.dispose(); fx.ringMat.dispose();
+          fx.confetti.forEach((cf) => { this.scene.remove(cf.mesh); cf.mat.dispose(); });
+          this.vfxEffects.splice(i, 1);
+        }
+      } else if (fx.type === 'heart') {
+        fx.life -= dt * 0.24;
+        const pop = 1 - Math.pow(1 - Math.min(1, fx.age * 3.0), 3);
+        // Real double-beat "lub-dub" heartbeat curve!
+        const beatCycle = (fx.age * 1.35) % 1.0;
+        const lub = Math.exp(-Math.pow((beatCycle - 0.14) * 14, 2)) * 0.14;
+        const dub = Math.exp(-Math.pow((beatCycle - 0.30) * 16, 2)) * 0.09;
+        const beat = 1.0 + lub + dub;
+        const liftY = fx.age * 0.38;
+
+        // Sculpted Rose-Quartz Crystal Heart Core
+        const hMesh = fx.heartObj.mesh;
+        const fadeOut = Math.min(1, fx.life * 2.5);
+        hMesh.scale.setScalar(pop * beat * fadeOut * 1.15);
+        hMesh.position.set(fx.origin.x, fx.origin.y + liftY, fx.origin.z);
+        hMesh.rotation.y += dt * 0.85;
+        fx.heartObj.mat.opacity = fadeOut * 0.92;
+
+        // 460 Heart Aura & Spiraling Stardust Ribbon Splats
+        const p = fx.geo.attributes.position;
+        const spin = fx.age * 0.85;
+        const cs = Math.cos(spin), sn = Math.sin(spin);
+        for (let j = 0; j < fx.heartOffsets.length; j++) {
+          const ov = fx.heartOffsets[j];
+          const rx = ov.x * cs - ov.z * sn;
+          const rz = ov.x * sn + ov.z * cs;
+          const drift = j >= 340 ? 1.0 : beat;
           p.setXYZ(
             j,
-            b.origin.x + tv.x * expand * pulse,
-            b.origin.y + tv.y * expand * pulse + liftY,
-            b.origin.z + tv.z * expand * pulse
+            fx.origin.x + rx * pop * drift,
+            fx.origin.y + ov.y * pop * drift + liftY,
+            fx.origin.z + rz * pop * drift
           );
         }
         p.needsUpdate = true;
-        b.mat.opacity = Math.max(0, Math.min(1, b.life * 1.4));
-      }
+        fx.mat.uniforms.uOpacity.value = Math.max(0, fadeOut);
 
-      if (b.life <= 0) {
-        this.scene.remove(b.points);
-        b.geo.dispose();
-        b.mat.dispose();
-        this.splatBursts.splice(i, 1);
+        fx.ring.scale.setScalar(1 + fx.age * 6.5);
+        fx.ringMat.opacity = Math.max(0, (1 - fx.age * 2.1) * 0.85);
+
+        if (fx.life <= 0) {
+          this.scene.remove(hMesh, fx.points, fx.ring);
+          fx.heartObj.geo.dispose(); fx.heartObj.mat.dispose();
+          fx.geo.dispose(); fx.mat.dispose();
+          fx.ring.geometry.dispose(); fx.ringMat.dispose();
+          this.vfxEffects.splice(i, 1);
+        }
       }
     }
 
-    // Floating Unboxed Cute Collectibles
+    // Floating Unboxed Collectibles
     for (let i = this.floatingCollectibles.length - 1; i >= 0; i--) {
       const c = this.floatingCollectibles[i];
       c.age += dt;
-      const sc = Math.min(1, c.age * 2.8);
-      c.mesh.scale.setScalar(sc);
-      c.mesh.rotation.y += dt * 1.6;
-      c.mesh.position.y = c.baseY + Math.sin(c.age * 2.5) * 0.14 + (this.state.zeroG ? 0.5 : 0);
-      // After 14s, politely reset gift so friends can unbox it again!
+      c.mesh.scale.setScalar(Math.min(1, c.age * 2.8));
+      c.mesh.rotation.y += dt * 1.5;
+      c.mesh.position.y = c.baseY + Math.sin(c.age * 2.5) * 0.12 + (this.state.zeroG ? 0.5 : 0);
       if (c.age > 14) {
         this.scene.remove(c.mesh);
         const g = this.gifts[c.giftIdx];
-        if (g) {
-          g.opened = false;
-          g.group.visible = true;
-          g.group.position.copy(g.floatRef.homePos);
-          g.floatRef.active = true;
-        }
+        if (g) { g.opened = false; g.group.visible = true; g.group.position.copy(g.floatRef.homePos); g.floatRef.active = true; }
         this.floatingCollectibles.splice(i, 1);
       }
     }
@@ -1992,14 +2320,11 @@ export class ChristmasScene3D {
     this.hoverTimer += dt;
     if (this.hoverTimer < 0.12) return;
     this.hoverTimer = 0;
-
     this.pointerNDC.set(0, 0);
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const hits = this.raycaster.intersectObjects(this._getInteractiveTargets(), true);
     let label = '';
-    if (hits.length > 0 && hits[0].distance < 11) {
-      label = hits[0].object.userData.label || '';
-    }
+    if (hits.length > 0 && hits[0].distance < 11) label = hits[0].object.userData.label || '';
     if (label !== this.lastHoverLabel) {
       this.lastHoverLabel = label;
       if (this.callbacks.onTargetChange) this.callbacks.onTargetChange(label);
